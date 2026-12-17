@@ -26,7 +26,7 @@ The RTM `ttfb` metric (module `mllm`) is measured inside the agent and can read 
 
 ## No Tools or Live Data
 
-Prism cannot look up weather, news, prices, scores or the date. The prompt tells Emma to decline and steer to conversation; the pre-call card suggests conversational openers. Declining is expected, not a bug.
+Prism cannot look up weather, news, prices, scores or the date. The prompt tells Ada to decline and offer to talk about Agora voice agents; the pre-call card suggests voice-agent questions. Declining is expected, not a bug.
 
 ## `AGENT_BACKEND_URL` Is Mandatory for the Web Client
 

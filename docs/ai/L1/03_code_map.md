@@ -28,7 +28,7 @@ web/                      # Next.js 16 app (workspace member)
       QuickstartConversationLayout.tsx
       QuickstartTranscriptPanel.tsx
       QuickstartPipelineMetrics.tsx   # Single "Rime Prism" step with TTFB badge
-      QuickstartPreCallCard.tsx       # "Try saying" conversational openers
+      QuickstartPreCallCard.tsx       # "Try saying" voice-agent questions
       ConnectionStatusPanel.tsx
       ConversationErrorCard.tsx
       MicrophoneSelector.tsx

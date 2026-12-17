@@ -24,7 +24,7 @@ self.client = client or AsyncAgora(area=Area.US, app_id=self.app_id, app_certifi
 mllm = RimePrism(
     api_key=self.rime_api_key,
     voice=self.rime_voice,
-    instructions=EMMA_PROMPT,
+    instructions=ADA_PROMPT,
     greeting_message=self.greeting,
 )
 parameters = {
@@ -63,7 +63,7 @@ What `RimePrism` sends as `properties.mllm`:
 | `api_key` | `RIME_API_KEY` | env |
 | `params` | `{voice: RIME_VOICE}`, default `{voice: "aurora"}` | env |
 | `turn_detection` | `{mode: "server_vad"}` | SDK default |
-| `messages` | `[{role: "system", content: EMMA_PROMPT}]` | `instructions` |
+| `messages` | `[{role: "system", content: ADA_PROMPT}]` | `instructions` |
 | `greeting_message` | `DEFAULT_GREETING` | `greeting_message` |
 
 The SDK also sets `advanced_features.enable_mllm` and routes every `vendor: rime` MLLM session to Agora's preview endpoint with `agora-feature: avatar-actions`. `server/tests/test_agent.py` asserts all of this against the real SDK; `cd server && venv/bin/python -m pytest -q -k dry_run -s` prints the full request.
@@ -72,11 +72,11 @@ The SDK also sets `advanced_features.enable_mllm` and routes every `vendor: rime
 
 ### Change the prompt
 
-Edit the `EMMA_PROMPT` string constant at the top of `agent.py`. Keep it short and spoken. It tells Emma she has no tools, internet access or live data, and to decline lookups (weather, news, prices, scores, today's date) and steer to conversation; keep that unless you give the agent a real capability.
+Edit the `ADA_PROMPT` string constant at the top of `agent.py`. Keep it short and spoken. It tells Ada she has no tools, internet access or live data, and to decline lookups (weather, news, prices, scores, today's date) and offer to talk about Agora voice agents; keep that unless you give the agent a real capability.
 
 ### Change the greeting
 
-Change `DEFAULT_GREETING` in `server/src/agent.py` (default "Hi, I'm Emma. What's on your mind today?").
+Change `DEFAULT_GREETING` in `server/src/agent.py` (default "Hi there! I'm Ada from Agora. What would you like to know about building voice agents?").
 
 ### Change the voice
 

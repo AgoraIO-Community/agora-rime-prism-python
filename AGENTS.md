@@ -25,7 +25,7 @@ The sections below (Start Here, Patterns, Anti-Patterns, etc.) remain the canoni
 - Backend: Python FastAPI in `server`
 - Web API facade: Next rewrites in `web/next.config.ts`
 - Auth: Token007 generated from `AGORA_APP_ID` and `AGORA_APP_CERTIFICATE`
-- Default agent config: Rime Prism MLLM (`RimePrism` from `agora_agent.agentkit.vendors`, sends `vendor: rime`), a single `mllm` stage with no ASR/LLM/TTS. Requires `RIME_API_KEY`; `RIME_VOICE` is optional (default `aurora`, sent as `mllm.params.voice`). The SDK fills in the Prism URL (`wss://prism.api.rime.ai/v1/realtime`) and `turn_detection: {mode: "server_vad"}`; the prompt (`EMMA_PROMPT`) goes in through `instructions` and is sent as the first `mllm.messages` entry. The recipe sets `parameters["mllm_direct_audio"] = True`. Never hand-roll the Prism URL.
+- Default agent config: Rime Prism MLLM (`RimePrism` from `agora_agent.agentkit.vendors`, sends `vendor: rime`), a single `mllm` stage with no ASR/LLM/TTS. Requires `RIME_API_KEY`; `RIME_VOICE` is optional (default `aurora`, sent as `mllm.params.voice`). The SDK fills in the Prism URL (`wss://prism.api.rime.ai/v1/realtime`) and `turn_detection: {mode: "server_vad"}`; the prompt (`ADA_PROMPT`) goes in through `instructions` and is sent as the first `mllm.messages` entry. The recipe sets `parameters["mllm_direct_audio"] = True`. Never hand-roll the Prism URL.
 - Routing: Rime Prism is a preview model. The SDK sends every `vendor: rime` MLLM session to Agora's preview endpoint with `agora-feature: avatar-actions`; no app code is needed. Stop-by-ID without the in-memory session uses `create_preview_session_clients(self.client, [PreviewFeatures.RIME_PRISM])`, never `client.stop_agent()`.
 - SDK: `agora-agents` 2.21.0 or later. Until 2.21.0 is published, `server/requirements.txt` installs a local SDK checkout (`-e ...`) and `pyproject.toml` points at it through `[tool.uv.sources]`; the comments in both files say how to switch to the release.
 
@@ -73,7 +73,7 @@ The sections below (Start Here, Patterns, Anti-Patterns, etc.) remain the canoni
 - Mute sends silence before releasing the mic: `setVolume(0)`, then `setEnabled(false)` after `MUTE_RELEASE_DELAY_MS` (1.5 s). Never stop or unpublish the track immediately: Prism's server VAD ends the turn when it hears silence, so the turn would stay open.
 - Keep the Rime Prism MLLM defaults (`server_vad`, `mllm_direct_audio`) unless a change intentionally switches provider. Direct audio needs `server_vad`, mono audio, SAL off and no SIP, and is fixed once the agent starts.
 - Call the RTM `ttfb` metric `TTFB`, never latency: it is measured inside the agent (see `web/src/lib/metric-labels.ts`).
-- Keep the prompt and UI honest that Prism has no tools or live data; suggest conversational openers, not lookups.
+- Keep the prompt and UI honest that Prism has no tools or live data; suggest voice-agent questions, not lookups.
 
 ## Working Rules
 

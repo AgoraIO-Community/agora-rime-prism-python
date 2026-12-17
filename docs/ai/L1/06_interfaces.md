@@ -74,7 +74,7 @@ agora_agent = AgoraAgent(
 ).with_mllm(RimePrism(
     api_key=self.rime_api_key,
     voice=self.rime_voice,
-    instructions=EMMA_PROMPT,
+    instructions=ADA_PROMPT,
     greeting_message=self.greeting,
 ))
 
@@ -98,8 +98,8 @@ The resolved `properties.mllm` the SDK sends (see `server/tests/test_agent.py`, 
   "api_key": "<RIME_API_KEY>",
   "params": { "voice": "aurora" },
   "turn_detection": { "mode": "server_vad" },
-  "messages": [{ "role": "system", "content": "<EMMA_PROMPT>" }],
-  "greeting_message": "Hi, I'm Emma. What's on your mind today?"
+  "messages": [{ "role": "system", "content": "<ADA_PROMPT>" }],
+  "greeting_message": "Hi there! I'm Ada from Agora. What would you like to know about building voice agents?"
 }
 ```
 

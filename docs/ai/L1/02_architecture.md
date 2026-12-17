@@ -81,7 +81,7 @@ Speech-to-speech MLLM, no STT/LLM/TTS cascade:
 | URL | `wss://prism.api.rime.ai/v1/realtime` (SDK default) |
 | Voice | `RIME_VOICE` (default `aurora`), sent as `params.voice` |
 | Auth | `RIME_API_KEY` |
-| Prompt | `EMMA_PROMPT` via `instructions`, sent as the first `messages` entry |
+| Prompt | `ADA_PROMPT` via `instructions`, sent as the first `messages` entry |
 | Greeting | `DEFAULT_GREETING` via `greeting_message` |
 | Turn detection | `{mode: "server_vad"}` (SDK default) |
 

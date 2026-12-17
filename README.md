@@ -2,7 +2,7 @@
 
 A voice agent on Rime Prism, a speech-to-speech model from Rime, built with the Agora Python Agent SDK. A Next.js voice client talks to a FastAPI backend that starts the agent with `RimePrism`. Agora's Conversational AI Engine runs Prism as a single `mllm` stage: the agent hears your audio and answers in a Rime voice (`aurora` by default), with no separate speech recognition, LLM or text-to-speech stages. The UI shows live transcripts, agent state and the agent's `TTFB` metric.
 
-The agent is Emma, a friendly conversational companion. Prism has no tools, internet access or live data, so Emma declines lookups such as the weather or the news and steers back to conversation.
+The agent is Ada, an agentic developer advocate from Agora. Prism has no tools, internet access or live data, so Ada declines lookups such as the weather or the news and offers to talk about Agora voice agents.
 
 Rime Prism is a preview model. The SDK sends every session whose `mllm.vendor` is `rime` to Agora's preview endpoint automatically, so there is nothing extra to configure. It needs `agora-agents` 2.21.0 or later (see [SDK version](#sdk-version)).
 
@@ -12,7 +12,7 @@ Rime Prism is a preview model. The SDK sends every session whose `mllm.vendor` i
 | --- | --- | :---: | --- |
 | Speech-to-speech (`mllm`) | Rime Prism (`RimePrism`), voice `aurora` | `RIME_API_KEY` | `server/src/agent.py`, `server/.env` |
 
-The system prompt (`EMMA_PROMPT`) and greeting (`DEFAULT_GREETING`) live in `server/src/agent.py`.
+The system prompt (`ADA_PROMPT`) and greeting (`DEFAULT_GREETING`) live in `server/src/agent.py`.
 
 ## Prerequisites
 
@@ -50,7 +50,7 @@ bun run setup
 bun run dev            # FastAPI on :8000, Next.js on :3000
 ```
 
-Open [http://localhost:3000](http://localhost:3000) and click **Start Conversation**. Emma greets you: "Hi, I'm Emma. What's on your mind today?"
+Open [http://localhost:3000](http://localhost:3000) and click **Start Conversation**. Ada greets you: "Hi there! I'm Ada from Agora. What would you like to know about building voice agents?"
 
 ## Run from a manual clone
 
@@ -82,7 +82,7 @@ If `RIME_API_KEY` is missing or blank, the server still starts, logs `configurat
 
 1. The browser calls `/api/get_config`. FastAPI returns the App ID, one RTC+RTM token for a concrete user UID, a channel name and the agent UID.
 2. The browser joins the RTC channel, logs in to RTM and publishes the microphone.
-3. The browser calls `/api/startAgent`. FastAPI builds the agent with `RimePrism(api_key=..., voice=..., instructions=EMMA_PROMPT, greeting_message=...)` and starts it in the channel. The SDK fills in the Prism URL (`wss://prism.api.rime.ai/v1/realtime`), sends `turn_detection: {mode: "server_vad"}` by default, sends the prompt as the first `mllm.messages` entry, and routes the session to Agora's preview endpoint.
+3. The browser calls `/api/startAgent`. FastAPI builds the agent with `RimePrism(api_key=..., voice=..., instructions=ADA_PROMPT, greeting_message=...)` and starts it in the channel. The SDK fills in the Prism URL (`wss://prism.api.rime.ai/v1/realtime`), sends `turn_detection: {mode: "server_vad"}` by default, sends the prompt as the first `mllm.messages` entry, and routes the session to Agora's preview endpoint.
 4. Transcripts, agent state, metrics and errors arrive in the browser over RTM.
 5. On hang-up the browser calls `/api/stopAgent` with the agent ID. If the in-memory session is gone, for example after a restart, the backend stops the agent by ID through the preview route with `create_preview_session_clients(self.client, [PreviewFeatures.RIME_PRISM])`.
 
@@ -96,13 +96,13 @@ Direct audio has requirements, all met by this recipe: `turn_detection.mode` mus
 
 ## Turn-taking and what to say
 
-Prism ends your turn with server-side VAD at short pauses, so a long pause mid-sentence can make Emma answer early. Short backchannels such as "mm-hm" don't cut her reply; a clear interruption such as "wait, stop" does.
+Prism ends your turn with server-side VAD at short pauses, so a long pause mid-sentence can make Ada answer early. Short backchannels such as "mm-hm" don't cut her reply; a clear interruption such as "wait, stop" does.
 
-Emma is for conversation, not lookups. The pre-call card suggests openers under "Try saying":
+Ada is for talking about Agora voice agents, not lookups. The pre-call card suggests openers under "Try saying":
 
-- "Help me plan a relaxing weekend."
-- "I'm nervous about an interview. Can we practise?"
-- "What's a good book to read on a long flight?"
+- "How does an Agora voice agent work?"
+- "What's the difference between speech-to-speech and a cascading pipeline?"
+- "Which vendors can I use?"
 
 ## Muting
 
@@ -125,7 +125,7 @@ These run without cloud credentials. To print the exact start request the SDK wo
 cd server && venv/bin/python -m pytest -q -k dry_run -s
 ```
 
-For a real session, start the app with valid credentials and confirm Emma greets you and transcripts appear. If the agent does not join, run `agora project doctor --deep`.
+For a real session, start the app with valid credentials and confirm Ada greets you and transcripts appear. If the agent does not join, run `agora project doctor --deep`.
 
 ## SDK version
 
@@ -147,8 +147,8 @@ See [ARCHITECTURE.md](./ARCHITECTURE.md), [AGENTS.md](./AGENTS.md), and the [rec
 - **A second session fails to start (HTTP 429 from the agent start, or the agent never joins).** A Rime API key allows one concurrent session. Stop the other session, or wait about 30 s for it to time out, then retry.
 - **The session is not routed to the preview endpoint.** Preview routing for Rime Prism needs `agora-agents` 2.21.0 or later. Check the [SDK version](#sdk-version) note.
 - **Every `/api/*` call returns `500 Service not configured: RIME_API_KEY is required: ...`.** Add `RIME_API_KEY` to `server/.env` and restart the backend.
-- **Emma answers before you finish.** Server VAD ends the turn at short pauses. Pause less, or keep pauses short, while you speak.
-- **Emma won't tell you the weather, news, prices, scores or today's date.** Expected: Prism has no tools or live data, and the prompt tells it to decline.
+- **Ada answers before you finish.** Server VAD ends the turn at short pauses. Pause less, or keep pauses short, while you speak.
+- **Ada won't tell you the weather, news, prices, scores or today's date.** Expected: Prism has no tools or live data, and the prompt tells it to decline.
 - **The agent does not join for another reason.** Run `agora project doctor --deep`.
 
 ## License

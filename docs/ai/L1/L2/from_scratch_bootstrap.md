@@ -37,7 +37,7 @@ Implement these pieces in order:
 10. Implement `LandingPage.tsx` to fetch config, start the agent, create/login/subscribe RTM, mount the conversation, renew RTC and RTM tokens with UID-specific `getConfig` calls, and log out RTM on end.
 11. Implement `ConversationComponent.tsx` with StrictMode-safe RTC provider usage, `useJoin`, `useLocalMicrophoneTrack`, `usePublish`, `AgoraVoiceAI.init`, toolkit event subscriptions, raw RTM fallback parsing, token renewal, and explicit end-call media release.
 12. Implement transcript helpers in `web/src/lib/conversation.ts` that remap toolkit `uid="0"` to the local UID before side-of-screen or speaker mapping logic.
-13. Label the RTM `ttfb` metric `TTFB` (not latency) and suggest conversational openers in the pre-call card, since Prism has no tools or live data.
+13. Label the RTM `ttfb` metric `TTFB` (not latency) and suggest voice-agent questions in the pre-call card, since Prism has no tools or live data.
 14. Add pytest tests that drive the real SDK against an `httpx.MockTransport`, and verification scripts for no `web/app/api/**/route.ts`, rewrite/fetch contract checks, local rewrite stub checks, and FakeAgent-backed FastAPI smoke checks.
 
 ## Required Copy-Forward Invariants

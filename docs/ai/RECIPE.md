@@ -42,7 +42,7 @@ stable_contracts:
 
 Add a voice agent that runs on Rime Prism, a speech-to-speech model from Rime, to a Python application. Agora's Conversational AI Engine runs Prism as a single `mllm` stage: the agent hears the caller's audio directly (no separate speech recognition, LLM and text-to-speech stages) and replies in a Rime voice. The browser shows live transcripts, agent state and the agent's `TTFB` metric. A FastAPI backend issues Agora tokens and starts and stops the agent with the Agora Python Agent SDK. A Next.js client handles audio and the UI. Rime Prism is a preview model served through Agora's preview endpoint; the SDK routes it automatically.
 
-The agent is Emma, a friendly conversational companion. Prism has no tools, internet access or live data, so the prompt tells Emma to decline lookups (weather, news, prices, scores, today's date) and steer to conversation.
+The agent is Ada, an agentic developer advocate from Agora. Prism has no tools, internet access or live data, so the prompt tells Ada to decline lookups (weather, news, prices, scores, today's date) and offer to talk about Agora voice agents.
 
 If you are adding this to an existing Python app, you need the backend half (token generation, `RimePrism` agent, start and stop). The web client in `web/` is the reference for the browser half.
 
@@ -104,7 +104,7 @@ Two processes: `web/` (Next.js client) and `server/` (FastAPI). The browser only
 Key files:
 
 - [server/src/server.py](../../server/src/server.py): routes, request models, token generation, error mapping, configuration-error handling.
-- [server/src/agent.py](../../server/src/agent.py): builds, starts and stops the Rime Prism agent; holds `EMMA_PROMPT` and `DEFAULT_GREETING`.
+- [server/src/agent.py](../../server/src/agent.py): builds, starts and stops the Rime Prism agent; holds `ADA_PROMPT` and `DEFAULT_GREETING`.
 - [server/tests/](../../server/tests/): pytest suite, including the resolved start request.
 - [web/next.config.ts](../../web/next.config.ts): the `/api/*` rewrites.
 - [web/src/services/api.ts](../../web/src/services/api.ts): browser fetch helpers.
@@ -141,7 +141,7 @@ From `server/src/agent.py`:
 mllm = RimePrism(
     api_key=self.rime_api_key,
     voice=self.rime_voice,          # RIME_VOICE, default "aurora"
-    instructions=EMMA_PROMPT,
+    instructions=ADA_PROMPT,
     greeting_message=self.greeting,
 )
 
@@ -174,7 +174,7 @@ Imports: `from agora_agent import Area, AsyncAgora`, `from agora_agent.agentkit 
 ### What the SDK does for you
 
 - Sends `vendor: rime` with the Prism URL `wss://prism.api.rime.ai/v1/realtime`. Do not set the URL.
-- Sends `params: {voice: ...}`, `turn_detection: {mode: "server_vad"}` (the SDK default) and `instructions` as the first `messages` entry (`{role: "system", content: EMMA_PROMPT}`). `greeting_message` is spoken when the agent joins.
+- Sends `params: {voice: ...}`, `turn_detection: {mode: "server_vad"}` (the SDK default) and `instructions` as the first `messages` entry (`{role: "system", content: ADA_PROMPT}`). `greeting_message` is spoken when the agent joins.
 - Sets `advanced_features.enable_mllm`.
 - Routes every `vendor: rime` MLLM session to Agora's preview endpoint with `agora-feature: avatar-actions`, for start and for stop through the session. No routing code or headers in the app.
 
@@ -223,7 +223,7 @@ All successful responses are `{ "code": 0, "msg": "success", "data": ... }`.
 
 | Change | Edit |
 | ------ | ---- |
-| Persona and prompt | `EMMA_PROMPT` in `server/src/agent.py` (sent as the `messages` system entry). Keep the "no tools, no live data" guidance unless you add a capability. |
+| Persona and prompt | `ADA_PROMPT` in `server/src/agent.py` (sent as the `messages` system entry). Keep the "no tools, no live data" guidance unless you add a capability. |
 | Greeting | `DEFAULT_GREETING` in `server/src/agent.py`. |
 | Voice | `RIME_VOICE` in `server/.env` (default `aurora`). |
 | Suggested openers | `OPENERS` in `web/src/components/QuickstartPreCallCard.tsx`. |
@@ -250,7 +250,7 @@ These need no cloud credentials. To print the exact start request (preview URL, 
 cd server && venv/bin/python -m pytest -q -k dry_run -s
 ```
 
-For a live check, run `bun run dev` with real credentials: the agent joins and Emma speaks the greeting, transcripts appear, and the pipeline badge shows `TTFB`. If the agent does not join, run `agora project doctor --deep`.
+For a live check, run `bun run dev` with real credentials: the agent joins and Ada speaks the greeting, transcripts appear, and the pipeline badge shows `TTFB`. If the agent does not join, run `agora project doctor --deep`.
 
 ## Gotchas
 
@@ -258,7 +258,7 @@ For a live check, run `bun run dev` with real credentials: the agent joins and E
 - Preview routing needs `agora-agents` 2.21.0 or later. Do not change the Prism URL; routing keys off `vendor: rime`.
 - `client.stop_agent()` cannot stop a Rime Prism preview agent. Use `session.stop()` or the preview-client path above.
 - Prism's server VAD ends the turn at short pauses, so a long mid-sentence pause can make the agent answer early. Short backchannels such as "mm-hm" don't cut its reply; a clear interruption such as "wait, stop" does.
-- Prism has no tools or live data. Declining weather, news, prices, scores or the date is expected; keep suggested openers conversational.
+- Prism has no tools or live data. Declining weather, news, prices, scores or the date is expected; keep suggested openers as questions about Agora voice agents.
 - `mllm_direct_audio` is fixed at start and needs `server_vad`, mono audio, SAL off and no SIP.
 - The `ttfb` metric is not end-to-end latency. Never label it latency.
 - Keep `AGORA_APP_CERTIFICATE` and `RIME_API_KEY` on the server. Never return them from a route or expose them to the browser.

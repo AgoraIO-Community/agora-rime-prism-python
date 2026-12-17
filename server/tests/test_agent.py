@@ -72,7 +72,7 @@ def test_start_wires_rime_prism_and_returns_shape(fake_env, monkeypatch):
     assert mllm["url"] == "wss://prism.api.rime.ai/v1/realtime"
     assert mllm["api_key"] == "rime-test-key"
     assert mllm["greeting_message"] == agent.DEFAULT_GREETING
-    assert mllm["messages"] == [{"role": "system", "content": agent.EMMA_PROMPT}]
+    assert mllm["messages"] == [{"role": "system", "content": agent.ADA_PROMPT}]
     assert mllm["params"] == {"voice": "aurora"}
     assert mllm["turn_detection"] == {"mode": "server_vad"}
     assert captured["advanced_features"] == {"enable_rtm": True}
@@ -127,7 +127,7 @@ def test_start_sends_rime_prism_to_preview_endpoint(fake_env):
     assert mllm["params"] == {"voice": "aurora"}
     assert mllm["turn_detection"] == {"mode": "server_vad"}
     assert mllm["greeting_message"] == agent.DEFAULT_GREETING
-    assert mllm["messages"] == [{"role": "system", "content": agent.EMMA_PROMPT}]
+    assert mllm["messages"] == [{"role": "system", "content": agent.ADA_PROMPT}]
 
     assert props["advanced_features"]["enable_rtm"] is True
     assert props["advanced_features"]["enable_mllm"] is True
