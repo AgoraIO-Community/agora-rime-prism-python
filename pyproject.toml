@@ -1,0 +1,29 @@
+[project]
+name = "agora-rime-prism-python"
+version = "0.1.0"
+description = "Agora Conversational AI voice agent on Rime Prism (speech-to-speech)"
+requires-python = ">=3.10"
+dependencies = [
+    # The local SDK checkout reports 2.20.0. When 2.21.0 is published, change
+    # this to "agora-agents>=2.21.0,<3.0.0" and delete [tool.uv.sources].
+    "agora-agents>=2.20.0,<3.0.0",
+    "fastapi>=0.100.0",
+    "python-dotenv>=1.0.0",
+    "requests>=2.31.0",
+    "socksio>=1.0.0",
+    "uvicorn>=0.20.0",
+]
+
+[dependency-groups]
+dev = [
+    "httpx>=0.24",
+    "pytest>=7.4",
+]
+
+[tool.uv]
+package = false
+
+# Local SDK checkout until agora-agents 2.21.0 is published. After the
+# release, delete this [tool.uv.sources] table.
+[tool.uv.sources]
+agora-agents = { path = "../../../SDK_workspace/previews/rime-prism/agora-agents-python", editable = true }

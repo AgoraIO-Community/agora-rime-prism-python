@@ -1,0 +1,154 @@
+# Managed Agent Config
+
+> **When to Read This:** Load this document when you are changing the agent's prompt, greeting, voice, parameters, session options, or the Rime Prism MLLM wiring on the Python side.
+
+## Where It Lives
+
+All managed agent configuration is in `server/src/agent.py`. The browser sends `{ channelName, rtcUid, userUid }` to `POST /startAgent`, which the FastAPI handler forwards to `agent.start(...)`. That method builds an SDK-driven agent and creates an async session.
+
+## The Agent Builder Chain
+
+`AsyncAgora` is constructed once at `Agent.__init__` time and held as `self.client`, unless a client is injected with `Agent(client=...)` (the tests inject one with an `httpx.MockTransport`). Rime Prism is a speech-to-speech MLLM, so there are no ASR/LLM/TTS stages. The prompt, greeting and voice live on the `RimePrism` vendor; `advanced_features` and `parameters` live on `AgoraAgent`.
+
+```python
+from agora_agent import Area, AsyncAgora
+from agora_agent.agentkit import Agent as AgoraAgent
+from agora_agent.agentkit.vendors import RimePrism
+
+# --- at __init__ time (AGORA_APP_ID, AGORA_APP_CERTIFICATE, RIME_API_KEY required) ---
+self.rime_api_key = (os.getenv("RIME_API_KEY") or "").strip()
+self.rime_voice = (os.getenv("RIME_VOICE") or "").strip() or DEFAULT_VOICE   # "aurora"
+self.client = client or AsyncAgora(area=Area.US, app_id=self.app_id, app_certificate=self.app_certificate)
+
+# --- at start() time ---
+mllm = RimePrism(
+    api_key=self.rime_api_key,
+    voice=self.rime_voice,
+    instructions=EMMA_PROMPT,
+    greeting_message=self.greeting,
+)
+parameters = {
+    "data_channel": "rtm",
+    "enable_error_message": True,
+    "enable_metrics": True,
+    "mllm_direct_audio": True,
+}
+if output_audio_codec:
+    parameters["output_audio_codec"] = output_audio_codec.strip()
+
+agora_agent = AgoraAgent(
+    client=self.client,
+    advanced_features={"enable_rtm": True},
+    parameters=parameters,
+).with_mllm(mllm)
+
+session = agora_agent.create_async_session(
+    channel=channel_name,
+    agent_uid=str(agent_uid),
+    remote_uids=[str(user_uid)],
+    enable_string_uid=False,
+    idle_timeout=30,
+    expires_in=3600,
+)
+agent_id = await session.start()
+return {"agent_id": agent_id, "channel_name": channel_name, "status": "started"}
+```
+
+What `RimePrism` sends as `properties.mllm`:
+
+| Field | Value | Source |
+| ----- | ----- | ------ |
+| `vendor` | `rime` | SDK |
+| `url` | `wss://prism.api.rime.ai/v1/realtime` | SDK default |
+| `api_key` | `RIME_API_KEY` | env |
+| `params` | `{voice: RIME_VOICE}`, default `{voice: "aurora"}` | env |
+| `turn_detection` | `{mode: "server_vad"}` | SDK default |
+| `messages` | `[{role: "system", content: EMMA_PROMPT}]` | `instructions` |
+| `greeting_message` | `DEFAULT_GREETING` | `greeting_message` |
+
+The SDK also sets `advanced_features.enable_mllm` and routes every `vendor: rime` MLLM session to Agora's preview endpoint with `agora-feature: avatar-actions`. `server/tests/test_agent.py` asserts all of this against the real SDK; `cd server && venv/bin/python -m pytest -q -k dry_run -s` prints the full request.
+
+## Editing Each Surface
+
+### Change the prompt
+
+Edit the `EMMA_PROMPT` string constant at the top of `agent.py`. Keep it short and spoken. It tells Emma she has no tools, internet access or live data, and to decline lookups (weather, news, prices, scores, today's date) and steer to conversation; keep that unless you give the agent a real capability.
+
+### Change the greeting
+
+Change `DEFAULT_GREETING` in `server/src/agent.py` (default "Hi, I'm Emma. What's on your mind today?").
+
+### Change the voice
+
+Set `RIME_VOICE` in `server/.env`. Blank or unset uses `DEFAULT_VOICE` (`aurora`). The URL is the `RimePrism` default; do not override it.
+
+### Direct audio
+
+`"mllm_direct_audio": True` sends caller audio straight to Prism instead of through Agora's audio pipeline. In our tests it cut about 250-300 ms from the time between the end of the caller's speech and the agent's first audio. It requires `turn_detection.mode` `server_vad`, mono audio, SAL (selective attention locking) off and no SIP/telephony. It is fixed when the agent starts; an update call cannot change it. The SDK never sets it on its own.
+
+### Session-Level Tuning
+
+- `idle_timeout` (seconds) — drop to 15 for short demos.
+- `expires_in` (seconds) — keep aligned with `token_expire` in `get_config`.
+- `agent_uid` — the UID the agent occupies in the channel; must match the value the browser expects.
+- `enable_string_uid` — `False` keeps UIDs numeric for both RTC and RTM. Flipping to `True` requires matching changes in the browser join path.
+
+`data_channel`, `enable_error_message`, `enable_metrics` and `mllm_direct_audio` live in the `parameters=` dict on `AgoraAgent`, not in `create_async_session`.
+
+## Async Lifetime
+
+`Agent` is constructed once at module import (`agent = Agent()` in `server.py`). Every request reuses the same instance. `Agent.start` returns the new session metadata; `Agent.stop(agent_id)` ends the corresponding session.
+
+Do not hold per-request state on `Agent`. If you need correlation, use the returned `agent_id` and pass it through subsequent calls.
+
+## Response Contract
+
+`startAgent` returns:
+
+```json
+{
+  "code": 0,
+  "msg": "success",
+  "data": {
+    "agent_id": "string",
+    "channel_name": "string",
+    "status": "started"
+  }
+}
+```
+
+The client stores `agent_id` in `agoraData` and later passes it to `/api/stopAgent`.
+
+`Agent.stop` tries `session.stop()` on the in-memory session first. If the session is unknown, or its stop raises, it stops by ID through `create_preview_session_clients(self.client, [PreviewFeatures.RIME_PRISM])` with a ConvoAI token in the `Authorization` header. `client.stop_agent()` targets production, which does not know preview agents, so it is never used.
+
+## Verification
+
+`bun run test:backend` runs pytest: env validation, the `RimePrism` wiring, the resolved start request against a mocked transport, the stop fallback and the routes. `bun run verify:backend` only runs `py_compile`. `bun run verify:local:fastapi` runs the FastAPI app with `FakeAgent` patched in to ensure routes match expected shapes without touching the real Agora cloud.
+
+After editing `agent.py`, run:
+
+```bash
+bun run test:backend
+bun run verify:backend
+bun run verify:local:fastapi
+bun run verify:web:api
+```
+
+## Failure Modes
+
+| Symptom                                                | Cause                                                                  |
+| ------------------------------------------------------ | ---------------------------------------------------------------------- |
+| Routes return `500 Service not configured: RIME_API_KEY is required: ...` | `RIME_API_KEY` missing or blank; `Agent()` raises `ValueError` at import, the server logs `configuration error: ...`, and `agent` stays `None`. Same shape for a missing `AGORA_*` value. |
+| Start fails with HTTP 429, or the agent never joins     | Another session is using the same Rime API key (one concurrent session per key). Stop it or wait about 30 s. |
+| `400` from `/startAgent` on a valid request            | `Agent.start` raised `ValueError` — usually missing UID fields.         |
+| Agent joins but never speaks                           | Wrong `RIME_API_KEY`, or an unknown `RIME_VOICE`.                       |
+| Agent answers before the caller finishes               | Server VAD ended the turn at a pause. Expected with `server_vad`.       |
+| Agent state stuck in `IDLE`                            | `enable_rtm` missing from `advanced_features` or RTM not subscribed yet. |
+| Transcript fragments arrive but no metrics             | `parameters.enable_metrics` not set.                                     |
+| Import error on `from agora_agent.agentkit.vendors import RimePrism` | SDK without `RimePrism`; check the local checkout path in `server/requirements.txt`, or switch to `agora-agents>=2.21.0,<3.0.0` once published. |
+
+## See Also
+
+- [Back to Architecture](../02_architecture.md)
+- [Back to Workflows](../05_workflows.md)
+- [Session Lifecycle](session_lifecycle.md)

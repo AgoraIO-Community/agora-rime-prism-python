@@ -1,0 +1,156 @@
+# agora-rime-prism-python
+
+A voice agent on Rime Prism, a speech-to-speech model from Rime, built with the Agora Python Agent SDK. A Next.js voice client talks to a FastAPI backend that starts the agent with `RimePrism`. Agora's Conversational AI Engine runs Prism as a single `mllm` stage: the agent hears your audio and answers in a Rime voice (`aurora` by default), with no separate speech recognition, LLM or text-to-speech stages. The UI shows live transcripts, agent state and the agent's `TTFB` metric.
+
+The agent is Emma, a friendly conversational companion. Prism has no tools, internet access or live data, so Emma declines lookups such as the weather or the news and steers back to conversation.
+
+Rime Prism is a preview model. The SDK sends every session whose `mllm.vendor` is `rime` to Agora's preview endpoint automatically, so there is nothing extra to configure. It needs `agora-agents` 2.21.0 or later (see [SDK version](#sdk-version)).
+
+## Pipeline
+
+| Stage | Provider | Key needed | Set in |
+| --- | --- | :---: | --- |
+| Speech-to-speech (`mllm`) | Rime Prism (`RimePrism`), voice `aurora` | `RIME_API_KEY` | `server/src/agent.py`, `server/.env` |
+
+The system prompt (`EMMA_PROMPT`) and greeting (`DEFAULT_GREETING`) live in `server/src/agent.py`.
+
+## Prerequisites
+
+- Python 3.10+, [Bun](https://bun.sh), and Node.js 22+
+- The [Agora CLI](https://github.com/AgoraIO/cli)
+- An Agora project with an App ID and App Certificate ([Agora Console](https://console.agora.io)), with Conversational AI enabled
+- A Rime API key
+
+## Run with the Agora CLI
+
+Install the CLI and sign in (skip if `agora` is already on your PATH):
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/AgoraIO/cli/main/install.sh | sh -s -- --add-to-path
+agora login
+```
+
+Create the project. This clones the repo and writes `server/.env` with your Agora App ID and certificate:
+
+```bash
+agora init my-rime-agent --recipe agora-rime-prism-python
+cd my-rime-agent
+```
+
+Add your Rime API key to `server/.env`:
+
+```bash
+RIME_API_KEY=your_rime_api_key
+```
+
+Install and run:
+
+```bash
+bun run setup
+bun run dev            # FastAPI on :8000, Next.js on :3000
+```
+
+Open [http://localhost:3000](http://localhost:3000) and click **Start Conversation**. Emma greets you: "Hi, I'm Emma. What's on your mind today?"
+
+## Run from a manual clone
+
+1. `git clone https://github.com/AgoraIO-Community/agora-rime-prism-python` and `cd agora-rime-prism-python`
+2. `cp server/.env.example server/.env`
+3. `agora project env write server/.env` (run `agora project use <project>` first, or pass `--project <name-or-id>`), or `agora quickstart env write .`
+4. Fill in `RIME_API_KEY` in `server/.env`.
+
+Run `cp` first: `agora project env write` on a clone without an env file writes only the two Agora keys and no Rime lines.
+
+Then run `bun run setup` and `bun run dev`.
+
+## Environment variables
+
+The backend reads `server/.env` (loaded in `server/src/server.py`). All of these are server-side only.
+
+| Variable | Required | Default | Description |
+| --- | :---: | :---: | --- |
+| `AGORA_APP_ID` | yes | | Agora App ID |
+| `AGORA_APP_CERTIFICATE` | yes | | Agora App Certificate. Server only. |
+| `RIME_API_KEY` | yes | | Rime API key. Server only. |
+| `RIME_VOICE` | no | `aurora` | Rime Prism voice, sent as `mllm.params.voice`. |
+| `PORT` | no | `8000` | FastAPI port. |
+| `AGENT_BACKEND_URL` | deploy only | | URL the Next.js app rewrites `/api/*` to. The dev scripts set it for you. |
+
+If `RIME_API_KEY` is missing or blank, the server still starts, logs `configuration error: RIME_API_KEY is required: add your Rime API key to server/.env`, and `/get_config`, `/startAgent` and `/stopAgent` return `500` with `Service not configured: RIME_API_KEY is required: ...`. A missing Agora value behaves the same way, with its own message.
+
+## How it works
+
+1. The browser calls `/api/get_config`. FastAPI returns the App ID, one RTC+RTM token for a concrete user UID, a channel name and the agent UID.
+2. The browser joins the RTC channel, logs in to RTM and publishes the microphone.
+3. The browser calls `/api/startAgent`. FastAPI builds the agent with `RimePrism(api_key=..., voice=..., instructions=EMMA_PROMPT, greeting_message=...)` and starts it in the channel. The SDK fills in the Prism URL (`wss://prism.api.rime.ai/v1/realtime`), sends `turn_detection: {mode: "server_vad"}` by default, sends the prompt as the first `mllm.messages` entry, and routes the session to Agora's preview endpoint.
+4. Transcripts, agent state, metrics and errors arrive in the browser over RTM.
+5. On hang-up the browser calls `/api/stopAgent` with the agent ID. If the in-memory session is gone, for example after a restart, the backend stops the agent by ID through the preview route with `create_preview_session_clients(self.client, [PreviewFeatures.RIME_PRISM])`.
+
+The pipeline badge shows `TTFB`, the `ttfb` metric the agent reports for the `mllm` module. It is measured inside the agent and is not the end-to-end delay from when you stop speaking to when you hear the reply; it can read just a few milliseconds. The label and tooltip are in [`web/src/lib/metric-labels.ts`](./web/src/lib/metric-labels.ts).
+
+## How direct audio works
+
+The agent sets `parameters["mllm_direct_audio"] = True` in `server/src/agent.py`. Agora then sends the caller's audio straight to Prism instead of through its own audio pipeline. In our tests this cut about 250-300 ms from the time between the end of the caller's speech and the agent's first audio.
+
+Direct audio has requirements, all met by this recipe: `turn_detection.mode` must be `server_vad`, audio must be mono, SAL (selective attention locking) must be off, and the call must not use SIP or telephony. The setting is fixed when the agent starts; an update call cannot change it. The SDK never turns it on by itself, so remove that entry from `parameters` if you need to break one of the requirements.
+
+## Turn-taking and what to say
+
+Prism ends your turn with server-side VAD at short pauses, so a long pause mid-sentence can make Emma answer early. Short backchannels such as "mm-hm" don't cut her reply; a clear interruption such as "wait, stop" does.
+
+Emma is for conversation, not lookups. The pre-call card suggests openers under "Try saying":
+
+- "Help me plan a relaxing weekend."
+- "I'm nervous about an interview. Can we practise?"
+- "What's a good book to read on a long flight?"
+
+## Muting
+
+Muting sends about 1.5 s of silence before it releases the microphone, so Prism's VAD hears the pause and closes your turn. If the track were stopped instantly, a turn you muted in the middle of would stay open. The delay is `MUTE_RELEASE_DELAY_MS` in [`web/src/components/ConversationComponent.tsx`](./web/src/components/ConversationComponent.tsx).
+
+## Verify
+
+```bash
+bun run test               # pytest + web unit tests
+bun run typecheck:web      # tsc + biome
+bun run verify:backend
+bun run verify:web
+bun run verify:local:fastapi
+bun run verify:web:proxy
+```
+
+These run without cloud credentials. To print the exact start request the SDK would send (the `mllm` block, `parameters`, preview URL and `agora-feature` header) without calling Agora:
+
+```bash
+cd server && venv/bin/python -m pytest -q -k dry_run -s
+```
+
+For a real session, start the app with valid credentials and confirm Emma greets you and transcripts appear. If the agent does not join, run `agora project doctor --deep`.
+
+## SDK version
+
+The recipe needs `agora-agents` 2.21.0 or later, the first release with `RimePrism` and the `PreviewFeatures.RIME_PRISM` route. 2.21.0 is not published yet, so the repo installs a local SDK checkout:
+
+- `server/requirements.txt` has an `-e ../../../../SDK_workspace/previews/rime-prism/agora-agents-python` line (path relative to `server/`, where pip runs). After the release, delete the `-e` line and uncomment `agora-agents>=2.21.0,<3.0.0` below it.
+- `pyproject.toml` (for uv) depends on `agora-agents>=2.20.0,<3.0.0`, because the local checkout reports 2.20.0, and points it at the checkout in `[tool.uv.sources]`. After the release, change the dependency to `agora-agents>=2.21.0,<3.0.0` and delete the `[tool.uv.sources]` table.
+
+## Deploy
+
+Deploy `web/` as a Next.js app and `server/` as a reachable Python service. Set `AGENT_BACKEND_URL` in the web deployment to the public FastAPI URL, and keep `AGORA_APP_CERTIFICATE` and `RIME_API_KEY` on the server.
+
+A `Dockerfile` for the backend is in the repo root. It installs `server/requirements.txt`, so switch that file from the local SDK checkout to the pinned PyPI release (see [SDK version](#sdk-version)) before you build the image.
+
+See [ARCHITECTURE.md](./ARCHITECTURE.md), [AGENTS.md](./AGENTS.md), and the [recipe guide](./docs/ai/RECIPE.md) for the request flow and extension points.
+
+## Troubleshooting
+
+- **A second session fails to start (HTTP 429 from the agent start, or the agent never joins).** A Rime API key allows one concurrent session. Stop the other session, or wait about 30 s for it to time out, then retry.
+- **The session is not routed to the preview endpoint.** Preview routing for Rime Prism needs `agora-agents` 2.21.0 or later. Check the [SDK version](#sdk-version) note.
+- **Every `/api/*` call returns `500 Service not configured: RIME_API_KEY is required: ...`.** Add `RIME_API_KEY` to `server/.env` and restart the backend.
+- **Emma answers before you finish.** Server VAD ends the turn at short pauses. Pause less, or keep pauses short, while you speak.
+- **Emma won't tell you the weather, news, prices, scores or today's date.** Expected: Prism has no tools or live data, and the prompt tells it to decline.
+- **The agent does not join for another reason.** Run `agora project doctor --deep`.
+
+## License
+
+Licensed under [MIT](./LICENSE).

@@ -1,0 +1,12 @@
+fastapi>=0.100.0
+uvicorn>=0.20.0
+requests>=2.31.0
+python-dotenv>=1.0.0
+# Agora Agent Server SDK. Rime Prism needs 2.21.0 or later.
+# Until 2.21.0 is published, this installs the local SDK checkout (path is
+# relative to server/, where pip runs). After the release, delete the -e line
+# and uncomment the pinned line below.
+-e ../../../../SDK_workspace/previews/rime-prism/agora-agents-python
+# agora-agents>=2.21.0,<3.0.0
+# Enables httpx to route through a SOCKS proxy (e.g. all_proxy=socks5://...)
+socksio>=1.0.0
