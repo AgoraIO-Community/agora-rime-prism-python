@@ -12,7 +12,7 @@
 | TypeScript     | `strict: true` in `web/tsconfig.json`; path alias `@/* → ./src/*`.                     |
 | Linter         | Biome (`web/biome.json`); `noExplicitAny` off, `useExhaustiveDependencies` off.        |
 | Format         | Biome (`bun run lint:fix` writes).                                                     |
-| JS orchestration | bun (root `package.json` `concurrently`, `bun --filter web …`).                       |
+| JS orchestration | bun (root `package.json` scripts with `concurrently` and `cd web && bun run …`).       |
 
 There is **no ESLint config file** in `web/` — Biome is the only TS/JS linter.
 

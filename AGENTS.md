@@ -74,6 +74,7 @@ The sections below (Start Here, Patterns, Anti-Patterns, etc.) remain the canoni
 - Keep the Rime Prism MLLM defaults (`server_vad`, `mllm_direct_audio`) unless a change intentionally switches provider. Direct audio needs `server_vad`, mono audio, SAL off and no SIP, and is fixed once the agent starts.
 - Call the RTM `ttfb` metric `TTFB`, never latency: it is measured inside the agent (see `web/src/lib/metric-labels.ts`).
 - Keep the prompt and UI honest that Prism has no tools or live data; suggest voice-agent questions, not lookups.
+- Do not quote phrases in the prompt for Ada to say; Prism tends to repeat quoted phrases. Follow Rime's [Prism prompting guide](https://docs.rime.ai/docs/prism/prompting): speech rules first, then behaviour described in plain words.
 
 ## Working Rules
 

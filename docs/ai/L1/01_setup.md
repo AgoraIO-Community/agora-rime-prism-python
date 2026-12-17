@@ -86,7 +86,7 @@ The SDK requires version 2.21.0 or later (`RimePrism` and the `PreviewFeatures.R
 
 ```bash
 bun run dev                    # setup:env → setup:deps → concurrently {backend, frontend}
-bun run dev:backend            # python3 server/src/server.py
+bun run dev:backend            # (re)create server/venv if needed, pip install -r requirements.txt, python src/server.py
 bun run dev:frontend           # cd web && AGENT_BACKEND_URL=http://localhost:8000 bun run dev
 bun run doctor                 # bun + node_modules sanity
 bun run doctor:local           # adds python3 + server/.env + AGORA_* presence

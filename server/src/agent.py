@@ -5,7 +5,6 @@ High-level API for managing Agora Conversational AI Agents.
 """
 import logging
 import os
-import time
 from typing import Any, Dict, Optional
 
 from agora_agent import Area, AsyncAgora

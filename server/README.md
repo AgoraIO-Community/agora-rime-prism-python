@@ -40,8 +40,8 @@ From `server/`:
 Copy the example first, then write the Agora values (this keeps the Rime lines):
 
 ```bash
-cp server/.env.example server/.env
-agora project env write server/.env   # or: agora quickstart env write .
+cp .env.example .env
+agora project env write .env   # or, from the repo root: agora quickstart env write .
 ```
 
 `.env.example` is the reference template. If you are not using the Agora CLI, edit `.env` and fill in:
@@ -58,11 +58,11 @@ If you still need to authenticate with the CLI:
 agora login
 ```
 
-To select a specific existing project before writing env values (run `cp server/.env.example server/.env` first):
+To select a specific existing project before writing env values (run `cp .env.example .env` first):
 
 ```bash
 agora project use <project-id-or-name>
-agora project env write server/.env
+agora project env write .env
 ```
 
 To create a new project instead of using your default project:
@@ -70,7 +70,7 @@ To create a new project instead of using your default project:
 ```bash
 agora project create my-first-voice-agent --feature rtc --feature convoai
 agora project use my-first-voice-agent
-agora project env write server/.env
+agora project env write .env
 ```
 
 **Note**: The service uses Token007 authentication generated from `AGORA_APP_ID` and `AGORA_APP_CERTIFICATE`. The agent is a Rime Prism speech-to-speech (MLLM) session built with `RimePrism`, which sends `vendor: rime` and the Prism URL. Rime Prism is a preview model: the SDK routes every `vendor: rime` MLLM session to Agora's preview endpoint with `agora-feature: avatar-actions`. Stopping an agent not held in memory goes through `create_preview_session_clients(self.client, [PreviewFeatures.RIME_PRISM])` because `client.stop_agent()` only reaches production. The FastAPI sample uses `AsyncAgora` so the request path matches the local Agora guidance for async frameworks.
@@ -91,7 +91,7 @@ pip install -r requirements.txt -r requirements-dev.txt
 pip install -r requirements.txt
 ```
 
-`requirements.txt` installs the Agora Agent Server SDK from a local checkout until `agora-agents` 2.21.0 is published (see [SDK](#sdk)).
+`requirements.txt` installs the Agora Agent Server SDK from a local checkout until `agora-agents` 2.21.0 is published (see [SDK](#sdk)). If that checkout is not at the path in `requirements.txt`, the install fails: point the `-e` line at your own checkout, or switch to the release once it is published.
 
 ### 3. Start Service
 

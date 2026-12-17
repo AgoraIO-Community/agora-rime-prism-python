@@ -11,12 +11,23 @@ Verification record, 2026-12-17. Docs reviewed against the code on the same date
 | --- | --- |
 | `bun run test:backend` (pytest in `server/`) | pass (23 passed) |
 | `bun run test:web` (`bun test` in `web/`) | pass (11 passed) |
+| `bun run typecheck` (`tsc --noEmit` in `web/`) | pass |
+| `bun run lint` (Biome in `web/`) | pass |
+| `bun run verify:backend` (`py_compile`) | pass |
 
 `server/tests/test_agent.py` drives the real SDK session against an `httpx.MockTransport` and asserts the resolved start request: it goes to the preview base URL with the `agora-feature` gate; `properties` has no `asr`, `llm` or `tts`; `mllm` has `vendor: rime`, the Prism URL, `params: {voice: "aurora"}`, `turn_detection: {mode: "server_vad"}`, the greeting and the system prompt as the first `messages` entry; and `parameters.mllm_direct_audio` is `true`. The stop-by-ID fallback is checked to use the Rime Prism preview route, not `client.stop_agent()`. `tests/test_server.py` checks that the server boots without `RIME_API_KEY` and that every route then returns 500 naming it.
 
-The other commands (`typecheck:web`, `verify:*`) were not run in this pass.
+`verify:local:fastapi` and the other `verify:*` builds were not run in this pass.
+
+## Live tests
+
+| Check | Result |
+| --- | --- |
+| Start a session with a real Rime API key, wait for the agent to reach `RUNNING`, then stop it | pass |
+| Talk to Ada with a microphone in the browser (`bun run dev`), 2026-12-17 | pass |
+
+The microphone test ran with the current prompt, which follows Rime's Prism prompting guide.
 
 ## Not yet verified
 
-- A live session with a real Rime API key.
 - `agora init --recipe agora-rime-prism-python` against the recipes catalog.

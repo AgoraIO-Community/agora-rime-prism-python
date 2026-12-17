@@ -3,7 +3,7 @@
 Agora Agent & Token Service
 
 HTTP APIs:
-- GET  /get_config     -> Agent.generate_config()
+- GET  /get_config     -> token + channel config (generate_convo_ai_token)
 - POST /startAgent     -> Agent.start()
 - POST /stopAgent      -> Agent.stop()
 """

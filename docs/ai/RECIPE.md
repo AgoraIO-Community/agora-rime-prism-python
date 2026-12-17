@@ -42,7 +42,7 @@ stable_contracts:
 
 Add a voice agent that runs on Rime Prism, a speech-to-speech model from Rime, to a Python application. Agora's Conversational AI Engine runs Prism as a single `mllm` stage: the agent hears the caller's audio directly (no separate speech recognition, LLM and text-to-speech stages) and replies in a Rime voice. The browser shows live transcripts, agent state and the agent's `TTFB` metric. A FastAPI backend issues Agora tokens and starts and stops the agent with the Agora Python Agent SDK. A Next.js client handles audio and the UI. Rime Prism is a preview model served through Agora's preview endpoint; the SDK routes it automatically.
 
-The agent is Ada, an agentic developer advocate from Agora. Prism has no tools, internet access or live data, so the prompt tells Ada to decline lookups (weather, news, prices, scores, today's date) and offer to talk about Agora voice agents.
+The agent is Ada, an agentic developer advocate from Agora. Prism has no tools, internet access or live data, so the prompt tells Ada to decline lookups (weather, news, prices, today's date) and offer to talk about Agora voice agents.
 
 If you are adding this to an existing Python app, you need the backend half (token generation, `RimePrism` agent, start and stop). The web client in `web/` is the reference for the browser half.
 
@@ -50,7 +50,7 @@ If you are adding this to an existing Python app, you need the backend half (tok
 
 - Python 3.10 or newer (FastAPI, uvicorn) for `server/`.
 - [bun](https://bun.sh), Node.js 22+; Next.js 16 and React 19 for `web/`.
-- SDK: `agora-agents` 2.21.0 or later (import name `agora_agent`), the first release with `RimePrism` and `PreviewFeatures.RIME_PRISM`. Until 2.21.0 is published, `server/requirements.txt` installs a local SDK checkout with `-e ../../../../SDK_workspace/previews/rime-prism/agora-agents-python`; after the release, delete the `-e` line and uncomment `agora-agents>=2.21.0,<3.0.0`. `pyproject.toml` has a matching `[tool.uv.sources]` table to delete, and its dependency to raise from `>=2.20.0` to `>=2.21.0`.
+- SDK: `agora-agents` 2.21.0 or later (import name `agora_agent`), the first release with `RimePrism` and `PreviewFeatures.RIME_PRISM`. Until 2.21.0 is published, `server/requirements.txt` installs a local SDK checkout with `-e ../../../../SDK_workspace/previews/rime-prism/agora-agents-python`; after the release, delete the `-e` line and uncomment `agora-agents>=2.21.0,<3.0.0`. `pyproject.toml` has a matching `[tool.uv.sources]` table to delete, and its dependency to raise from `>=2.20.0` to `>=2.21.0`. Until then, the backend installs only where that checkout exists; point the path at your own checkout if it lives elsewhere.
 - An Agora project with an App ID and App Certificate, with Conversational AI enabled ([Agora Console](https://console.agora.io)).
 - A Rime API key.
 
@@ -95,8 +95,8 @@ Open http://localhost:3000, allow the microphone and click Start Conversation. `
 Two processes: `web/` (Next.js client) and `server/` (FastAPI). The browser only calls `/api/*`; Next.js rewrites those paths to FastAPI (`AGENT_BACKEND_URL`).
 
 1. `GET /api/get_config`: FastAPI returns the App ID, one RTC+RTM token for a concrete user UID, a channel name and the agent UID.
-2. The browser joins the RTC channel, logs in to RTM with the same token and publishes the microphone.
-3. `POST /api/startAgent` with `{ channelName, rtcUid, userUid }`: FastAPI builds the agent and starts it in the channel.
+2. `POST /api/startAgent` with `{ channelName, rtcUid, userUid }`: FastAPI builds the agent and starts it in the channel. At the same time the browser logs in to RTM with the same token and subscribes to the channel.
+3. The conversation view joins the RTC channel and publishes the microphone.
 4. The agent subscribes to the user's audio, sends it straight to Rime Prism (`mllm_direct_audio`), and publishes the reply into the channel.
 5. Transcripts, agent state, metrics and errors arrive in the browser over RTM.
 6. `POST /api/stopAgent` with `{ agentId }` ends the session.
@@ -180,6 +180,16 @@ Imports: `from agora_agent import Area, AsyncAgora`, `from agora_agent.agentkit 
 
 The SDK never sets `mllm_direct_audio`; the recipe does. It sends caller audio straight to Prism instead of through Agora's audio pipeline, which in our tests cut about 250-300 ms from the time between the end of the caller's speech and the agent's first audio. It needs `turn_detection.mode` `server_vad`, mono audio, SAL (selective attention locking) off and no SIP/telephony. It is fixed when the agent starts; an update call cannot change it.
 
+### Prompting Prism
+
+The prompt follows Rime's [Prism prompting guide](https://docs.rime.ai/docs/prism/prompting):
+
+- **Speech rules come first.** Everything Ada says is heard, not read, so the prompt opens with how to speak: plain conversational sentences, no markdown, lists or symbols, and short replies.
+- **Describe behaviour instead of quoting phrases.** Prism tends to repeat phrases that appear in quotes in its instructions, so the prompt says what Ada should do rather than giving her lines to say.
+- **Keep the conversation moving.** Ada does not re-introduce herself or repeat earlier answers, and answers briefly when the caller only reacts. She explains what she is (Rime's Prism speech-to-speech model running on Agora) only if asked, and only once. She has no tools or live data, and the prompt says so.
+
+The prompt is where you change the persona: edit `ADA_PROMPT` and `DEFAULT_GREETING` in [`server/src/agent.py`](../../server/src/agent.py). Keep the speech rules at the top, and describe any new behaviour rather than quoting lines for Ada to say.
+
 ### Transcripts, events and metrics
 
 The browser receives everything over RTM: `ConversationComponent.tsx` creates `AgoraVoiceAI` and listens for `TRANSCRIPT_UPDATED`, `AGENT_STATE_CHANGED`, `AGENT_METRICS` and `AGENT_ERROR`. It joins RTC and publishes the mic (muting sends silence for 1.5 s before releasing it; see Gotchas), and `LandingPage.tsx` logs in to RTM with `config.token` and renews tokens before the one-hour expiry.
@@ -223,7 +233,7 @@ All successful responses are `{ "code": 0, "msg": "success", "data": ... }`.
 
 | Change | Edit |
 | ------ | ---- |
-| Persona and prompt | `ADA_PROMPT` in `server/src/agent.py` (sent as the `messages` system entry). Keep the "no tools, no live data" guidance unless you add a capability. |
+| Persona and prompt | `ADA_PROMPT` in `server/src/agent.py` (sent as the `messages` system entry). Follow [Prompting Prism](#prompting-prism) and keep the "no tools, no live data" guidance unless you add a capability. |
 | Greeting | `DEFAULT_GREETING` in `server/src/agent.py`. |
 | Voice | `RIME_VOICE` in `server/.env` (default `aurora`). |
 | Suggested openers | `OPENERS` in `web/src/components/QuickstartPreCallCard.tsx`. |
@@ -258,11 +268,11 @@ For a live check, run `bun run dev` with real credentials: the agent joins and A
 - Preview routing needs `agora-agents` 2.21.0 or later. Do not change the Prism URL; routing keys off `vendor: rime`.
 - `client.stop_agent()` cannot stop a Rime Prism preview agent. Use `session.stop()` or the preview-client path above.
 - Prism's server VAD ends the turn at short pauses, so a long mid-sentence pause can make the agent answer early. Short backchannels such as "mm-hm" don't cut its reply; a clear interruption such as "wait, stop" does.
-- Prism has no tools or live data. Declining weather, news, prices, scores or the date is expected; keep suggested openers as questions about Agora voice agents.
+- Prism has no tools or live data. Declining weather, news, prices or the date is expected; keep suggested openers as questions about Agora voice agents.
 - `mllm_direct_audio` is fixed at start and needs `server_vad`, mono audio, SAL off and no SIP.
 - The `ttfb` metric is not end-to-end latency. Never label it latency.
 - Keep `AGORA_APP_CERTIFICATE` and `RIME_API_KEY` on the server. Never return them from a route or expose them to the browser.
-- `idle_timeout=30` stops the agent 30 seconds after the last remote user leaves the channel. Raise it if users reconnect slowly.
+- `idle_timeout` is 30 seconds here (`idle_timeout=30` in `create_async_session`): the agent leaves 30 seconds after the caller leaves the channel, so an abandoned call ends on its own. Raise it if callers reconnect slowly.
 - The token must be issued for a concrete non-zero UID, because RTM rejects UID 0.
 - `AGENT_BACKEND_URL` must be set for the web process; without it Next registers no rewrites and `/api/*` returns 404.
 - Do not add `web/app/api/**/route.ts` handlers; `verify:web:api` fails on them.

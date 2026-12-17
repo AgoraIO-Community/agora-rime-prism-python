@@ -64,9 +64,10 @@ If `AGENT_BACKEND_URL` is unset/empty, **no rewrites register** — the client c
 - Errors funnel through `_to_http_error` → `HTTPException` (`ValueError → 400`, `RuntimeError → 500`, else `500`).
 - `uvicorn.run(app, host="0.0.0.0", port=PORT)` under `if __name__ == "__main__":`.
 
+- `get_config` treats missing, zero, and negative UIDs as "generate a usable UID" before minting an RTC+RTM token.
+
 `server/src/agent.py`:
 
-- `get_config` treats missing, zero, and negative UIDs as "generate a usable UID" before minting an RTC+RTM token.
 - `Agent(client=None)` reads env, builds an `AsyncAgora(area=Area.US, ...)` client unless one is injected (tests inject a client with a mocked transport), and keeps sessions by `agent_id`.
 - `Agent.start(channel_name, agent_uid, user_uid, output_audio_codec=None)` builds `AgoraAgent` with a `RimePrism` MLLM and creates an async session.
 - `Agent.stop(agent_id)` stops the in-memory session, or stops by ID through the Rime Prism preview route.

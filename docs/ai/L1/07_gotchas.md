@@ -26,7 +26,11 @@ The RTM `ttfb` metric (module `mllm`) is measured inside the agent and can read 
 
 ## No Tools or Live Data
 
-Prism cannot look up weather, news, prices, scores or the date. The prompt tells Ada to decline and offer to talk about Agora voice agents; the pre-call card suggests voice-agent questions. Declining is expected, not a bug.
+Prism cannot look up weather, news, prices or the date. The prompt tells Ada to decline and offer to talk about Agora voice agents; the pre-call card suggests voice-agent questions. Declining is expected, not a bug.
+
+## Prism Repeats Quoted Phrases
+
+Prism tends to repeat phrases that appear in quotes in its instructions. `ADA_PROMPT` follows Rime's [Prism prompting guide](https://docs.rime.ai/docs/prism/prompting): speech rules first, behaviour described rather than quoted, no re-introductions or repeated answers. Keep it that way when you edit the persona.
 
 ## `AGENT_BACKEND_URL` Is Mandatory for the Web Client
 

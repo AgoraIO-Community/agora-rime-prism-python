@@ -19,7 +19,7 @@
 
 Edit `server/src/agent.py`:
 
-- **Prompt:** modify the `ADA_PROMPT` constant. It tells Ada she has no tools or live data; keep that unless you add a capability.
+- **Prompt:** modify the `ADA_PROMPT` constant. Follow Rime's [Prism prompting guide](https://docs.rime.ai/docs/prism/prompting): keep the speech rules first and describe behaviour instead of quoting phrases, because Prism tends to repeat quoted phrases. It tells Ada she has no tools or live data; keep that unless you add a capability.
 - **Greeting:** change `DEFAULT_GREETING` in `server/src/agent.py`.
 - **MLLM:** change the `RimePrism(...)` constructor (`voice` via `RIME_VOICE`, default `aurora`). It sends `vendor: rime`, defaults the Prism URL and `turn_detection: {mode: "server_vad"}`. Do not override the URL. The SDK routes every `vendor: rime` MLLM session to Agora's preview endpoint with `agora-feature: avatar-actions`.
 - **Agent parameters:** edit `AgoraAgent(parameters=...)` and `advanced_features` for server-side RTM data channel, error messages, metrics, flags. `mllm_direct_audio: True` needs `server_vad`, mono audio, SAL off and no SIP, and cannot be changed after start.

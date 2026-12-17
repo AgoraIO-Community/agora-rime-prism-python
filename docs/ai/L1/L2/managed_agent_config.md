@@ -72,7 +72,7 @@ The SDK also sets `advanced_features.enable_mllm` and routes every `vendor: rime
 
 ### Change the prompt
 
-Edit the `ADA_PROMPT` string constant at the top of `agent.py`. Keep it short and spoken. It tells Ada she has no tools, internet access or live data, and to decline lookups (weather, news, prices, scores, today's date) and offer to talk about Agora voice agents; keep that unless you give the agent a real capability.
+Edit the `ADA_PROMPT` string constant at the top of `agent.py`. It follows Rime's [Prism prompting guide](https://docs.rime.ai/docs/prism/prompting): speech rules come first, behaviour is described rather than quoted (Prism tends to repeat quoted phrases), Ada does not re-introduce herself or repeat earlier answers, and she explains what she is only if asked, once. It tells Ada she has no tools, internet access or live data, and to decline lookups (weather, news, prices, today's date) and offer to talk about Agora voice agents; keep that unless you give the agent a real capability.
 
 ### Change the greeting
 
@@ -88,7 +88,7 @@ Set `RIME_VOICE` in `server/.env`. Blank or unset uses `DEFAULT_VOICE` (`aurora`
 
 ### Session-Level Tuning
 
-- `idle_timeout` (seconds) — drop to 15 for short demos.
+- `idle_timeout` (seconds) — how long the agent stays after the caller leaves the channel; drop to 15 for short demos.
 - `expires_in` (seconds) — keep aligned with `token_expire` in `get_config`.
 - `agent_uid` — the UID the agent occupies in the channel; must match the value the browser expects.
 - `enable_string_uid` — `False` keeps UIDs numeric for both RTC and RTM. Flipping to `True` requires matching changes in the browser join path.
