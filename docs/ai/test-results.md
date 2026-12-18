@@ -4,6 +4,7 @@ Verification record, 2026-12-17. Docs reviewed against the code on the same date
 
 - Recipe: `agora-rime-prism-python`
 - SDK: Python `agora-agents` with `RimePrism`, installed from a local checkout ahead of the 2.21.0 release (see `server/requirements.txt`; the checkout reports 2.20.0)
+- Update, 2026-12-17: the recipe now builds against the published `agora-agents` 2.21.0 from PyPI (`agora-agents>=2.21.0,<3.0.0`); `pip show agora-agents` reports 2.21.0
 
 ## Automated checks
 

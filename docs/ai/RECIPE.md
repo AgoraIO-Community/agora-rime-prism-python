@@ -50,7 +50,7 @@ If you are adding this to an existing Python app, you need the backend half (tok
 
 - Python 3.10 or newer (FastAPI, uvicorn) for `server/`.
 - [bun](https://bun.sh), Node.js 22+; Next.js 16 and React 19 for `web/`.
-- SDK: `agora-agents` 2.21.0 or later (import name `agora_agent`), the first release with `RimePrism` and `PreviewFeatures.RIME_PRISM`. Until 2.21.0 is published, `server/requirements.txt` installs a local SDK checkout with `-e ../../../../SDK_workspace/previews/rime-prism/agora-agents-python`; after the release, delete the `-e` line and uncomment `agora-agents>=2.21.0,<3.0.0`. `pyproject.toml` has a matching `[tool.uv.sources]` table to delete, and its dependency to raise from `>=2.20.0` to `>=2.21.0`. Until then, the backend installs only where that checkout exists; point the path at your own checkout if it lives elsewhere.
+- SDK: `agora-agents` 2.21.0 or later (import name `agora_agent`), the first release with `RimePrism` and `PreviewFeatures.RIME_PRISM`. Install it with `pip install "agora-agents>=2.21.0,<3.0.0"`; this repo pins that range in `server/requirements.txt` and `pyproject.toml`.
 - An Agora project with an App ID and App Certificate, with Conversational AI enabled ([Agora Console](https://console.agora.io)).
 - A Rime API key.
 
@@ -277,7 +277,6 @@ For a live check, run `bun run dev` with real credentials: the agent joins and A
 - `AGENT_BACKEND_URL` must be set for the web process; without it Next registers no rewrites and `/api/*` returns 404.
 - Do not add `web/app/api/**/route.ts` handlers; `verify:web:api` fails on them.
 - CORS is open (`*`) for local use. Restrict it before exposing the backend publicly.
-- The `Dockerfile` installs `server/requirements.txt`; switch it from the local SDK checkout to the PyPI release before building.
 - A mute control must not stop or unpublish the mic track immediately. Server VAD ends the user's turn when it hears silence, so send silence first (`track.setVolume(0)` for about 1.5 s), then call `track.setEnabled(false)` to release the device. Otherwise the turn stays open if they mute mid-sentence. Clear the pending release timer on unmute and on unmount. Do not unpublish to mute. See `web/src/components/ConversationComponent.tsx`:
 
 ```ts

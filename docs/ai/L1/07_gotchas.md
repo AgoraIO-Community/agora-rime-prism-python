@@ -10,7 +10,6 @@ A second start with the same `RIME_API_KEY` fails (HTTP 429 from the agent start
 
 - The SDK routes every `vendor: rime` MLLM session to Agora's preview endpoint with `agora-feature: avatar-actions`. This needs `agora-agents` 2.21.0 or later; no app code or headers are involved.
 - `client.stop_agent()` targets production, which does not know preview agents. `Agent.stop` uses the in-memory session, then falls back to `create_preview_session_clients(self.client, [PreviewFeatures.RIME_PRISM])` with a ConvoAI token.
-- Until 2.21.0 is published, `server/requirements.txt` and `pyproject.toml` point at a local SDK checkout. A clone without that checkout cannot `pip install` until the `-e` line is switched to the pinned release. The `Dockerfile` and the CI workflows install `requirements.txt` too.
 
 ## Server VAD Turn-Taking
 

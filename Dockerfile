@@ -7,8 +7,6 @@ WORKDIR /app
 
 # Python dependencies for the FastAPI backend (installed as root into the
 # system site-packages, world-readable for the app user at runtime).
-# Needs agora-agents 2.21.0+ from PyPI: switch server/requirements.txt from
-# the local SDK checkout to the pinned release before building this image.
 COPY server/requirements.txt /tmp/server-req.txt
 RUN pip install --no-cache-dir -r /tmp/server-req.txt
 

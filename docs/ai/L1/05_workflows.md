@@ -31,7 +31,7 @@ After editing, run `bun run test:backend && bun run verify:backend && bun run ve
 ## Deploy the Web and Backend Separately
 
 - **Web (Next.js):** build via `cd web && bun run build`. Configure `AGENT_BACKEND_URL` on the deploy target to the public URL of your FastAPI service. Serve with `bun run start` or any Node hosting platform.
-- **Backend (FastAPI):** switch `server/requirements.txt` from the local SDK checkout to `agora-agents>=2.21.0,<3.0.0` (the root `Dockerfile` needs this too), install deps, set `AGORA_APP_ID`, `AGORA_APP_CERTIFICATE`, `RIME_API_KEY`, and optionally `RIME_VOICE` and `PORT`, then run `python3 server/src/server.py` or `uvicorn server.src.server:app --host 0.0.0.0 --port $PORT`.
+- **Backend (FastAPI):** install deps from `server/requirements.txt` (the root `Dockerfile` does this), set `AGORA_APP_ID`, `AGORA_APP_CERTIFICATE`, `RIME_API_KEY`, and optionally `RIME_VOICE` and `PORT`, then run `python3 server/src/server.py` or `uvicorn server.src.server:app --host 0.0.0.0 --port $PORT`.
 - The two deploys never share env vars. The browser only ever needs `/api/*` to resolve via the rewrite layer.
 
 ## Verify Locally

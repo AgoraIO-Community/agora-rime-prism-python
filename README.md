@@ -20,7 +20,7 @@ The system prompt (`ADA_PROMPT`) and greeting (`DEFAULT_GREETING`) live in `serv
 - The [Agora CLI](https://github.com/AgoraIO/cli)
 - An Agora project with an App ID and App Certificate ([Agora Console](https://console.agora.io)), with Conversational AI enabled
 - A Rime API key
-- The `agora-agents` SDK 2.21.0 or later. Until 2.21.0 is published, the repo installs a local SDK checkout, so `bun run setup` works only where that checkout exists (see [SDK version](#sdk-version))
+- The `agora-agents` SDK 2.21.0 or later, installed from PyPI by `bun run setup` (see [SDK version](#sdk-version))
 
 ## Run with the Agora CLI
 
@@ -140,16 +140,13 @@ For a real session, start the app with valid credentials and confirm Ada greets 
 
 ## SDK version
 
-The recipe needs `agora-agents` 2.21.0 or later, the first release with `RimePrism` and the `PreviewFeatures.RIME_PRISM` route. 2.21.0 is not published yet, so the repo installs a local SDK checkout. A clone without that checkout at the path below cannot install the backend (`bun run setup` fails at the pip step): point the path at your own checkout of the SDK, or switch to the release once it is published.
-
-- `server/requirements.txt` has an `-e ../../../../SDK_workspace/previews/rime-prism/agora-agents-python` line (path relative to `server/`, where pip runs). After the release, delete the `-e` line and uncomment `agora-agents>=2.21.0,<3.0.0` below it.
-- `pyproject.toml` (for uv) depends on `agora-agents>=2.20.0,<3.0.0`, because the local checkout reports 2.20.0, and points it at the checkout in `[tool.uv.sources]`. After the release, change the dependency to `agora-agents>=2.21.0,<3.0.0` and delete the `[tool.uv.sources]` table.
+The recipe requires `agora-agents` 2.21.0 or later, the first release with `RimePrism` and the `PreviewFeatures.RIME_PRISM` route. `server/requirements.txt` and `pyproject.toml` (for uv) both depend on `agora-agents>=2.21.0,<3.0.0` from PyPI, so `bun run setup` (or `pip install -r server/requirements.txt`) installs it.
 
 ## Deploy
 
 Deploy `web/` as a Next.js app and `server/` as a reachable Python service. Set `AGENT_BACKEND_URL` in the web deployment to the public FastAPI URL, and keep `AGORA_APP_CERTIFICATE` and `RIME_API_KEY` on the server.
 
-A `Dockerfile` for the backend is in the repo root. It installs `server/requirements.txt`, so switch that file from the local SDK checkout to the pinned PyPI release (see [SDK version](#sdk-version)) before you build the image.
+A `Dockerfile` for the backend is in the repo root. It installs `server/requirements.txt`, including `agora-agents` from PyPI.
 
 See [ARCHITECTURE.md](./ARCHITECTURE.md), [AGENTS.md](./AGENTS.md), and the [recipe guide](./docs/ai/RECIPE.md) for the request flow and extension points.
 

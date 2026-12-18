@@ -26,7 +26,7 @@ Why: provider schemas, SDK builder fields, token behavior, and RTM event details
 Implement these pieces in order:
 
 1. Create a bun workspace with `web` as a workspace member and root scripts that orchestrate backend, frontend, setup, doctor, verify, and clean tasks.
-2. Create `server/` with FastAPI, uvicorn, python-dotenv, and `agora-agents>=2.21.0,<3.0.0` in `server/requirements.txt` (until 2.21.0 is published, an `-e` line to a local SDK checkout).
+2. Create `server/` with FastAPI, uvicorn, python-dotenv, and `agora-agents>=2.21.0,<3.0.0` in `server/requirements.txt`.
 3. Add `server/.env.example` with `AGORA_APP_ID`, `AGORA_APP_CERTIFICATE`, `RIME_API_KEY`, optional `PORT` and a commented `RIME_VOICE=aurora`.
 4. Implement `server/src/agent.py` with an `Agent` class that reads env once, constructs `AsyncAgora` (or accepts an injected client), builds `AgoraAgent` with a `RimePrism` MLLM (requires `RIME_API_KEY`) and `parameters.mllm_direct_audio=True`, starts async sessions, stores sessions by `agent_id`, and stops by active session or, for unknown IDs, the Rime Prism preview route (`create_preview_session_clients(client, [PreviewFeatures.RIME_PRISM])`).
 5. Implement `server/src/server.py` with `GET /get_config`, `POST /startAgent`, and `POST /stopAgent`; load `server/.env` relative to the source file; if `Agent()` raises `ValueError`, log `configuration error: ...` and return 500 `Service not configured: ...` from every route.

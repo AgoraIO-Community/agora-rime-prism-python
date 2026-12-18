@@ -73,12 +73,11 @@ fastapi>=0.100.0
 uvicorn>=0.20.0
 requests>=2.31.0
 python-dotenv>=1.0.0
--e ../../../../SDK_workspace/previews/rime-prism/agora-agents-python
-# agora-agents>=2.21.0,<3.0.0
+agora-agents>=2.21.0,<3.0.0
 socksio>=1.0.0
 ```
 
-The SDK requires version 2.21.0 or later (`RimePrism` and the `PreviewFeatures.RIME_PRISM` route). Until 2.21.0 is published, `requirements.txt` installs a local SDK checkout in editable mode (path relative to `server/`, where pip runs); after the release, delete the `-e` line and uncomment the pinned line. `pyproject.toml` has a matching `[tool.uv.sources]` table to delete; its `agora-agents>=2.20.0,<3.0.0` dependency (the local checkout reports 2.20.0) becomes `agora-agents>=2.21.0,<3.0.0`.
+The SDK requires version 2.21.0 or later (`RimePrism` and the `PreviewFeatures.RIME_PRISM` route). `requirements.txt` and `pyproject.toml` (for uv) both install it from PyPI as `agora-agents>=2.21.0,<3.0.0`.
 
 `server/requirements-dev.txt` adds `pytest` and `httpx` for the test suite.
 
@@ -121,7 +120,7 @@ bun run clean                  # remove backend venv, node_modules, .next, web/d
 ## Common Setup Failures
 
 - `bun run doctor:local` fails on **"python3 not found"** → install Python ≥ 3.10.
-- `pip install -r requirements.txt` fails on the `-e` line → the local SDK checkout is not at that path. Point the line at your checkout, or switch to the published `agora-agents>=2.21.0,<3.0.0` once it is released.
+- `pip install -r requirements.txt` cannot find `agora-agents>=2.21.0` → the package index in use does not have 2.21.0 yet. Install from PyPI (`PIP_INDEX_URL=https://pypi.org/simple`), as `bun run setup:backend` does.
 - Doctor reports `RIME_API_KEY` missing or still the example value → add your Rime API key to `server/.env`.
 - Doctor fails on missing or placeholder credentials in `server/.env` → run `cp server/.env.example server/.env` (if missing), then `agora project env write server/.env` or `agora quickstart env write .`.
 - `cd web && bun run doctor` rejects empty/invalid `AGENT_BACKEND_URL` → ensure the URL is `http://` or `https://`.

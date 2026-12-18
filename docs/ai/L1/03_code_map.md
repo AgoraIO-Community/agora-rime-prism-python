@@ -12,7 +12,7 @@ ARCHITECTURE.md           # Top-level environment model
 AGENTS.md                 # Contributor entry point
 CLAUDE.md                 # Pointer to AGENTS.md
 LICENSE
-pyproject.toml            # uv mirror of server/requirements.txt; [tool.uv.sources] -> local SDK
+pyproject.toml            # uv mirror of server/requirements.txt
 Dockerfile                # Backend image (needs the PyPI SDK release)
 scripts/setup-server-env.sh  # Seeds/checks server/.env (AGORA_*, RIME_API_KEY)
 .github/workflows/        # ci.yml (pytest + web test/lint/typecheck), docker.yml, nightly.yml

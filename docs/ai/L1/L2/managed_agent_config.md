@@ -145,7 +145,7 @@ bun run verify:web:api
 | Agent answers before the caller finishes               | Server VAD ended the turn at a pause. Expected with `server_vad`.       |
 | Agent state stuck in `IDLE`                            | `enable_rtm` missing from `advanced_features` or RTM not subscribed yet. |
 | Transcript fragments arrive but no metrics             | `parameters.enable_metrics` not set.                                     |
-| Import error on `from agora_agent.agentkit.vendors import RimePrism` | SDK without `RimePrism`; check the local checkout path in `server/requirements.txt`, or switch to `agora-agents>=2.21.0,<3.0.0` once published. |
+| Import error on `from agora_agent.agentkit.vendors import RimePrism` | SDK older than 2.21.0; reinstall `server/requirements.txt` (`agora-agents>=2.21.0,<3.0.0`). |
 
 ## See Also
 

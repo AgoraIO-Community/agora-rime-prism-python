@@ -27,7 +27,7 @@ The sections below (Start Here, Patterns, Anti-Patterns, etc.) remain the canoni
 - Auth: Token007 generated from `AGORA_APP_ID` and `AGORA_APP_CERTIFICATE`
 - Default agent config: Rime Prism MLLM (`RimePrism` from `agora_agent.agentkit.vendors`, sends `vendor: rime`), a single `mllm` stage with no ASR/LLM/TTS. Requires `RIME_API_KEY`; `RIME_VOICE` is optional (default `aurora`, sent as `mllm.params.voice`). The SDK fills in the Prism URL (`wss://prism.api.rime.ai/v1/realtime`) and `turn_detection: {mode: "server_vad"}`; the prompt (`ADA_PROMPT`) goes in through `instructions` and is sent as the first `mllm.messages` entry. The recipe sets `parameters["mllm_direct_audio"] = True`. Never hand-roll the Prism URL.
 - Routing: Rime Prism is a preview model. The SDK sends every `vendor: rime` MLLM session to Agora's preview endpoint with `agora-feature: avatar-actions`; no app code is needed. Stop-by-ID without the in-memory session uses `create_preview_session_clients(self.client, [PreviewFeatures.RIME_PRISM])`, never `client.stop_agent()`.
-- SDK: `agora-agents` 2.21.0 or later. Until 2.21.0 is published, `server/requirements.txt` installs a local SDK checkout (`-e ...`) and `pyproject.toml` points at it through `[tool.uv.sources]`; the comments in both files say how to switch to the release.
+- SDK: `agora-agents` 2.21.0 or later, from PyPI (`agora-agents>=2.21.0,<3.0.0` in `server/requirements.txt` and `pyproject.toml`).
 
 ## Supported Modes
 

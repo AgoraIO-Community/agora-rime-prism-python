@@ -91,7 +91,7 @@ pip install -r requirements.txt -r requirements-dev.txt
 pip install -r requirements.txt
 ```
 
-`requirements.txt` installs the Agora Agent Server SDK from a local checkout until `agora-agents` 2.21.0 is published (see [SDK](#sdk)). If that checkout is not at the path in `requirements.txt`, the install fails: point the `-e` line at your own checkout, or switch to the release once it is published.
+`requirements.txt` installs the Agora Agent Server SDK (`agora-agents` 2.21.0 or later) from PyPI (see [SDK](#sdk)).
 
 ### 3. Start Service
 
@@ -163,4 +163,4 @@ This project uses `agora-agents` (import `agora_agent`):
 - Vendor: `RimePrism` from `agora_agent.agentkit.vendors` (Rime Prism)
 - Preview stop route: `create_preview_session_clients` and `PreviewFeatures.RIME_PRISM` from `agora_agent.agentkit.preview`
 - Token: `agora_agent.agentkit.token.generate_convo_ai_token`
-- Version: 2.21.0 or later. Until 2.21.0 is published, `requirements.txt` installs the local SDK checkout with `-e ../../../../SDK_workspace/previews/rime-prism/agora-agents-python`. After the release, delete the `-e` line and uncomment `agora-agents>=2.21.0,<3.0.0`. For uv, change the `pyproject.toml` dependency to `agora-agents>=2.21.0,<3.0.0` and delete `[tool.uv.sources]`.
+- Version: 2.21.0 or later. `requirements.txt` and `pyproject.toml` (for uv) both depend on `agora-agents>=2.21.0,<3.0.0`.

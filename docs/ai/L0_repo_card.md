@@ -22,7 +22,7 @@ The Audience column helps agents prioritise: **Use** = consuming the recipe's be
 
 | File                                     | Purpose                                                                | Audience       |
 | ---------------------------------------- | ---------------------------------------------------------------------- | -------------- |
-| [01_setup](L1/01_setup.md)               | bun + venv + pip setup, env vars, local SDK link, doctor, all scripts  | Use & Maintain |
+| [01_setup](L1/01_setup.md)               | bun + venv + pip setup, env vars, SDK version, doctor, all scripts     | Use & Maintain |
 | [02_architecture](L1/02_architecture.md) | Two-process topology, `/api/*` rewrite proxy, request lifecycle        | Maintain       |
 | [03_code_map](L1/03_code_map.md)         | `web/` and `server/` trees with key file responsibilities              | Maintain       |
 | [04_conventions](L1/04_conventions.md)   | Python async + FastAPI patterns, Biome, JSON contract, hook ownership  | Maintain       |
