@@ -20,11 +20,11 @@
 Edit `server/src/agent.py`:
 
 - **Prompt:** modify the `ADA_PROMPT` constant. Follow Rime's [Prism prompting guide](https://docs.rime.ai/docs/prism/prompting): keep the speech rules first and describe behaviour instead of quoting phrases, because Prism tends to repeat quoted phrases. It tells Ada she has no tools or live data; keep that unless you add a capability.
-- **Greeting:** change `DEFAULT_GREETING` in `server/src/agent.py`.
-- **MLLM:** change the `RimePrism(...)` constructor (`voice` via `RIME_VOICE`, default `aurora`). It sends `vendor: rime`, defaults the Prism URL and `turn_detection: {mode: "server_vad"}`. Do not override the URL. The SDK routes every `vendor: rime` MLLM session to Agora's preview endpoint with `agora-feature: avatar-actions`.
-- **Agent parameters:** edit `AgoraAgent(parameters=...)` and `advanced_features` for server-side RTM data channel, error messages, metrics, flags. `mllm_direct_audio: True` needs `server_vad`, mono audio, SAL off and no SIP, and cannot be changed after start.
+- **Greeting:** change `DEFAULT_GREETING` in `server/src/agent.py` (sent as `agent.greeting`; the prompt is sent as `agent.instructions` and must not contain angle brackets, which the tests check).
+- **MLLM:** change the `RimePrism(...)` constructor in `Agent.configuration()` (`voice` via `RIME_VOICE`, default `aurora`). It sends `vendor: rime`, defaults the Prism URL and `pipeline.turn_detection: {"type": "server_vad"}`. Do not override the URL. The SDK adds `agora-feature: avatar-actions` to every `vendor: rime` ephemeral start.
+- **Agent parameters:** the v2 `parameters` / `advanced_features` (RTM data channel, error messages, metrics, `mllm_direct_audio`) do not exist in v3; do not add them back. The v3 API has no direct audio field yet; the `v2` branch keeps it.
 - **Suggested openers:** `OPENERS` in `web/src/components/QuickstartPreCallCard.tsx`.
-- **Session:** edit `create_async_session(...)` parameters (`idle_timeout`, `expires_in`, `enable_string_uid`).
+- **Session:** edit `create_async_session(...)` parameters (`idle_timeout`, `max_duration` in seconds, `audio_scenario`).
 
 After editing, run `bun run test:backend && bun run verify:backend && bun run verify:web:api`. `cd server && venv/bin/python -m pytest -q -k dry_run -s` prints the resolved start request so you can check the change.
 
@@ -64,7 +64,7 @@ bun run dev
 
 ## Token Renewal
 
-The browser receives `token-privilege-will-expire` from RTC and calls `getConfig()` twice — once with the RTC `client.uid`, once with the stored `agoraData.uid`. The Python backend re-issues RTM-capable RTC tokens via `generate_convo_ai_token`. If a request passes `uid=0`, the backend generates a non-zero UID because Agora RTC treats `0` as auto-assign but RTM token subjects cannot use `0`.
+The browser receives `token-privilege-will-expire` from RTC and calls `getConfig()` twice — once with the RTC `client.uid`, once with the stored `agoraData.uid`. The Python backend re-issues RTM-capable RTC tokens via `generate_client_token`. If a request passes `uid=0`, the backend generates a non-zero UID because Agora RTC treats `0` as auto-assign but RTM token subjects cannot use `0`.
 
 ## Update Module Guides After Behavior Changes
 

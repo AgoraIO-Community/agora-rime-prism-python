@@ -60,17 +60,17 @@ web/                      # Next.js 16 app (workspace member)
   docs/                   # Workflow + review + project state templates
 
 server/                   # Python FastAPI backend
-  requirements.txt        # fastapi, uvicorn, requests, dotenv, local agora-agents (-e), socksio
+  requirements.txt        # fastapi, uvicorn, requests, dotenv, agora-agents==3.0.0b1, socksio
   requirements-dev.txt    # pytest, httpx
   .env.example
   README.md
   src/
     __init__.py
     server.py             # FastAPI app + APIRouter routes
-    agent.py              # Agent class: RimePrism config, start, stop (preview fallback)
+    agent.py              # Agent class: configuration (prompt, greeting, RimePrism), start, stop
   tests/
     conftest.py           # Fake env, neutralized dotenv, FakeAgent TestClient
-    test_agent.py         # Env validation, RimePrism wiring, resolved start request, dry run
+    test_agent.py         # Env validation, exact v3 start/stop requests via MockTransport, dry run
     test_server.py        # Routes, error mapping, config-error 500s
   scripts/
     run_fake_server.py    # Patches Agent to a FakeAgent for smoke tests
@@ -90,8 +90,8 @@ server/                   # Python FastAPI backend
 | `web/scripts/verify-local-proxy.ts`                 | Smoke test: fake server + Next rewrites round-trip.                      |
 | `web/scripts/verify-local-fastapi.ts`               | Spawns `server/scripts/run_fake_server.py`, exercises full path.         |
 | `server/src/server.py`                              | FastAPI app, env loading, three routes, response envelope, error mapping.|
-| `server/src/agent.py`                               | `Agent` class — `RimePrism` MLLM, `mllm_direct_audio`, async session lifecycle, preview stop fallback. |
-| `server/tests/test_agent.py`                        | Drives the real SDK against `httpx.MockTransport`; asserts preview URL, `mllm` body, parameters. |
+| `server/src/agent.py`                               | `Agent` class — `configuration()` (agent + `RimePrism` MLLM), ephemeral session lifecycle, stop by session or ID. |
+| `server/tests/test_agent.py`                        | Drives the real SDK against `httpx.MockTransport`; asserts the ephemeral URL, `agora-feature` header, v3 body and stop calls. |
 | `web/src/lib/metric-labels.ts`                      | `describeMetric`: labels `ttfb` as `TTFB` with a not-latency tooltip.    |
 | `server/scripts/run_fake_server.py`                 | Patches `server.agent` to `FakeAgent` for verification.                  |
 

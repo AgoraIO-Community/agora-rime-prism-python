@@ -32,3 +32,7 @@ The microphone test ran with the current prompt, which follows Rime's Prism prom
 ## Not yet verified
 
 - `agora init --recipe agora-rime-prism-python` against the recipes catalog.
+
+## 2026-12-22: SDK v3
+
+The backend moved to `agora-agents==3.0.0b1` (ephemeral sessions, `agora-feature: avatar-actions` added by the SDK). The v3 API has no `mllm_direct_audio` field yet, so this version uses the standard audio path; the `v2` branch keeps direct audio. `server/tests/test_agent.py` now asserts the exact v3 requests through an httpx mock transport; the backend tests pass on Python 3.10 and 3.13. The entries above record the SDK v2 version.

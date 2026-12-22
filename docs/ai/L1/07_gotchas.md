@@ -6,18 +6,24 @@
 
 A second start with the same `RIME_API_KEY` fails (HTTP 429 from the agent start, or the agent fails to join). Stop the other session, or wait about 30 s for it to time out, then retry.
 
-## Rime Prism Is a Preview Model
+## Rime Prism Is an Early Access Provider
 
-- The SDK routes every `vendor: rime` MLLM session to Agora's preview endpoint with `agora-feature: avatar-actions`. This needs `agora-agents` 2.21.0 or later; no app code or headers are involved.
-- `client.stop_agent()` targets production, which does not know preview agents. `Agent.stop` uses the in-memory session, then falls back to `create_preview_session_clients(self.client, [PreviewFeatures.RIME_PRISM])` with a ConvoAI token.
+- Each start is an ephemeral session (`POST /v1/projects/{appid}/sessions/ephemeral`). The SDK adds `agora-feature: avatar-actions` to every `vendor: rime` start; no app code or headers are involved.
+- Early access providers cannot be saved as reusable agents; the SDK rejects it. Keep using ephemeral sessions.
+- A 400 or 403 on start usually means the Agora project is not entitled to the early access feature.
+- Stop needs no feature header. `Agent.stop` uses the in-memory session, else `client.stop_agent(agent_id)`; both call `POST /v1/projects/{appid}/sessions/{id}:stop`. The SDK treats 404 `TaskNotFound` and 409 `TaskNotRunning` as already stopped; any other failure raises and `/stopAgent` returns `500`.
 
 ## Server VAD Turn-Taking
 
-The SDK sends `turn_detection: {mode: "server_vad"}`. Prism ends the caller's turn at short pauses, so a long mid-sentence pause can make the agent answer early. Short backchannels ("mm-hm") don't cut its reply; a clear interruption ("wait, stop") does. Mute must send silence first (`MUTE_RELEASE_DELAY_MS`, 1.5 s) so the VAD hears the turn end.
+The SDK sends `pipeline.turn_detection: {"type": "server_vad"}`. Prism ends the caller's turn at short pauses, so a long mid-sentence pause can make the agent answer early. Short backchannels ("mm-hm") don't cut its reply; a clear interruption ("wait, stop") does. Mute must send silence first (`MUTE_RELEASE_DELAY_MS`, 1.5 s) so the VAD hears the turn end.
 
-## `mllm_direct_audio` Is Fixed at Start
+## No Direct Audio in This Version
 
-The recipe sets `parameters["mllm_direct_audio"] = True`; the SDK never sets it. It needs `server_vad`, mono audio, SAL off and no SIP/telephony, and an update call cannot change it after the agent starts.
+The v2 version set `parameters.mllm_direct_audio`, which streams caller audio straight to Prism. The v3 API has no field for it yet, so this version uses Agora's standard audio path. The `v2` branch keeps direct audio. Do not add `mllm_direct_audio` (or other v2 `parameters`) back; the tests assert it is not sent.
+
+## Prompt and Greeting Live on the Agent
+
+`ADA_PROMPT` and `DEFAULT_GREETING` are passed to `AgoraAgent(instructions=..., greeting=...)`, not to the `RimePrism` vendor (the v2 `instructions` / `greeting_message` vendor arguments are gone). Keep angle brackets out of the prompt; `test_agent.py` checks it.
 
 ## `ttfb` Is Not Latency
 
@@ -76,14 +82,14 @@ Until stale copies reappear elsewhere, prefer code + `docs/ai/` as the source of
 
 ## One Token String, Concrete UID
 
-This recipe deliberately uses `generate_convo_ai_token` for both RTC and RTM to keep setup simple. That only works after FastAPI has resolved a concrete user UID. Do not pass `0` through to RTM login or RTM renewal.
+This recipe deliberately uses one `generate_client_token` token for both RTC and RTM to keep setup simple (it carries no Conversational AI REST privilege). That only works after FastAPI has resolved a concrete user UID. Do not pass `0` through to RTM login or RTM renewal.
 
 ## FastAPI Agent Is a Module-Level Singleton (and Holds Sessions)
 
 `server.py` runs `agent = Agent()` at import time. Every request reuses the same instance. Important consequences:
 
 - `Agent.__init__` is the only place agent env vars are read. If `AGORA_APP_ID`, `AGORA_APP_CERTIFICATE` or `RIME_API_KEY` is missing at import and the constructor raises, the server logs `configuration error: <message>`, `agent` stays `None` and route handlers return `500` with `Service not configured: <message>`.
-- `Agent._sessions: Dict[str, Any]` holds active sessions keyed by `agent_id` across requests. `Agent.start` writes; `Agent.stop` pops. Treat `_sessions` as the source of truth for live sessions on this worker.
+- `Agent._sessions: Dict[str, Any]` holds active sessions keyed by `agent_id` (the v3 session ID) across requests. `Agent.start` writes; `Agent.stop` pops (and puts the session back if the stop fails). Treat `_sessions` as the source of truth for live sessions on this worker; a session ID it does not hold is stopped with `client.stop_agent(agent_id)`.
 - Per-request data (validated body, query params) lives in pydantic models or local variables. Do not stash arbitrary request state on `Agent` — only cross-call session bookkeeping belongs there.
 - Reloading via `uvicorn --reload` re-runs `Agent()`. In production, the singleton lives for the life of the worker, so a process restart resets `_sessions`.
 
@@ -99,9 +105,13 @@ This recipe deliberately uses `generate_convo_ai_token` for both RTC and RTM to 
 
 The fake server replaces `Agent` with `FakeAgent` and is started by `verify:local:fastapi`. Do not deploy it — it skips all real Agora calls and accepts any input.
 
-## Server-Side Agent Flags
+## Server-Side Agent Settings
 
-RTM delivery, tool enablement, metrics, error messages, and data channel settings belong in `server/src/agent.py`. The browser only consumes the resulting events; it should not invent server-side agent parameters.
+Agent settings belong in `server/src/agent.py`. The browser only consumes the resulting events; it should not invent server-side agent parameters. The v2 flags (`advanced_features.enable_rtm`, `parameters.data_channel`, `enable_metrics`, `enable_error_message`, `enable_string_uid`, `expires_in`) do not exist in v3, and `/startAgent` ignores `parameters.output_audio_codec`.
+
+## Channel and UID Limits
+
+`/get_config` returns `400` for a channel over 64 bytes or a `uid` above 2147483647, and `Agent.start` raises `ValueError` (→ `400`) for the same limits.
 
 ## No `Co-Authored-By` in Commit Messages
 

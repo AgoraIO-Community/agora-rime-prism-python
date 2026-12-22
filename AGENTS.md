@@ -24,10 +24,10 @@ The sections below (Start Here, Patterns, Anti-Patterns, etc.) remain the canoni
 - Frontend: Next.js 16, React 19, TypeScript, Tailwind CSS, `agora-rtc-react`, `agora-rtm`, `agora-agent-client-toolkit`, and `agora-agent-uikit`
 - Backend: Python FastAPI in `server`
 - Web API facade: Next rewrites in `web/next.config.ts`
-- Auth: Token007 generated from `AGORA_APP_ID` and `AGORA_APP_CERTIFICATE`
-- Default agent config: Rime Prism MLLM (`RimePrism` from `agora_agent.agentkit.vendors`, sends `vendor: rime`), a single `mllm` stage with no ASR/LLM/TTS. Requires `RIME_API_KEY`; `RIME_VOICE` is optional (default `aurora`, sent as `mllm.params.voice`). The SDK fills in the Prism URL (`wss://prism.api.rime.ai/v1/realtime`) and `turn_detection: {mode: "server_vad"}`; the prompt (`ADA_PROMPT`) goes in through `instructions` and is sent as the first `mllm.messages` entry. The recipe sets `parameters["mllm_direct_audio"] = True`. Never hand-roll the Prism URL.
-- Routing: Rime Prism is a preview model. The SDK sends every `vendor: rime` MLLM session to Agora's preview endpoint with `agora-feature: avatar-actions`; no app code is needed. Stop-by-ID without the in-memory session uses `create_preview_session_clients(self.client, [PreviewFeatures.RIME_PRISM])`, never `client.stop_agent()`.
-- SDK: `agora-agents` 2.21.0 or later, from PyPI (`agora-agents>=2.21.0,<3.0.0` in `server/requirements.txt` and `pyproject.toml`).
+- Auth: Token007 generated from `AGORA_APP_ID` and `AGORA_APP_CERTIFICATE` (the browser gets an RTC + RTM client token from `generate_client_token`)
+- Default agent config: Rime Prism MLLM (`RimePrism` from `agora_agent.agentkit.vendors`, sends `vendor: rime`), a single `mllm` stage in a `realtime` pipeline with no ASR/LLM/TTS. Requires `RIME_API_KEY` (sent as `credential: {mode: byok, fields: {api_key}}`); `RIME_VOICE` is optional (default `aurora`, sent as `pipeline.mllm.params.voice`). The SDK fills in the Prism URL (`wss://prism.api.rime.ai/v1/realtime`) and `pipeline.turn_detection: {"type": "server_vad"}`. The prompt (`ADA_PROMPT`) and greeting live on the agent: `AgoraAgent(client=..., instructions=..., greeting=...)` in `Agent.configuration()`. The v3 API has no direct audio field yet, so this version uses the standard audio path (the `v2` branch keeps `parameters.mllm_direct_audio`). Never hand-roll the Prism URL.
+- Sessions: each start is an ephemeral session (`POST /v1/projects/{appid}/sessions/ephemeral`). Rime Prism is an early access provider: the SDK adds `agora-feature: avatar-actions` to every `vendor: rime` start; no app code is needed. Early access providers cannot be saved as reusable agents. Stop uses the in-memory session, else `client.stop_agent(agent_id)`; both call `POST /v1/projects/{appid}/sessions/{id}:stop` with no feature header.
+- SDK: `agora-agents==3.0.0b1` from PyPI, pinned exactly in `server/requirements.txt` and `pyproject.toml` (pip installs the pre-release). The `v2` branch keeps SDK v2.
 
 ## Supported Modes
 
@@ -59,8 +59,8 @@ The sections below (Start Here, Patterns, Anti-Patterns, etc.) remain the canoni
 - `web/src/components/ConversationComponent.tsx`: core real-time UI, RTC join, `AgoraVoiceAI`, mic UI.
 - `web/src/services/api.ts`: browser API client.
 - `server/src/server.py`: FastAPI entrypoints.
-- `server/src/agent.py`: async Agora agent lifecycle wrapper (`RimePrism`, prompt, greeting, stop fallback). `Agent(client=...)` accepts an injected `AsyncAgora` client for tests.
-- `server/tests/`: pytest suite; `test_agent.py` drives the real SDK against an `httpx.MockTransport` and asserts the resolved start request.
+- `server/src/agent.py`: async Agora agent lifecycle wrapper (`configuration()` with prompt, greeting and `RimePrism`; `start()`; `stop()`). `Agent(client=...)` accepts an injected `AsyncAgora` client for tests.
+- `server/tests/`: pytest suite; `test_agent.py` drives the real SDK against an `httpx.MockTransport` and asserts the exact v3 start and stop requests.
 - `web/src/lib/metric-labels.ts`: `TTFB` label and tooltip for agent metrics (unit-tested).
 - `web/src/components/QuickstartPreCallCard.tsx`: pre-call card with the "Try saying" openers.
 
@@ -71,7 +71,7 @@ The sections below (Start Here, Patterns, Anti-Patterns, etc.) remain the canoni
 - Keep RTC client creation StrictMode-safe.
 - Keep transcript speaker mapping based on actual UIDs, not heuristics.
 - Mute sends silence before releasing the mic: `setVolume(0)`, then `setEnabled(false)` after `MUTE_RELEASE_DELAY_MS` (1.5 s). Never stop or unpublish the track immediately: Prism's server VAD ends the turn when it hears silence, so the turn would stay open.
-- Keep the Rime Prism MLLM defaults (`server_vad`, `mllm_direct_audio`) unless a change intentionally switches provider. Direct audio needs `server_vad`, mono audio, SAL off and no SIP, and is fixed once the agent starts.
+- Keep the Rime Prism MLLM defaults (`server_vad`) unless a change intentionally switches provider. Do not add `mllm_direct_audio` or other v2 `parameters`; v3 has no field for them.
 - Call the RTM `ttfb` metric `TTFB`, never latency: it is measured inside the agent (see `web/src/lib/metric-labels.ts`).
 - Keep the prompt and UI honest that Prism has no tools or live data; suggest voice-agent questions, not lookups.
 - Do not quote phrases in the prompt for Ada to say; Prism tends to repeat quoted phrases. Follow Rime's [Prism prompting guide](https://docs.rime.ai/docs/prism/prompting): speech rules first, then behaviour described in plain words.
@@ -146,7 +146,7 @@ bun run verify
 - Do not reintroduce Next Route Handlers or `web/proxy.ts` for agent/token logic.
 - Do not assume Zustand or a separate client-side store exists.
 - Do not add further third-party vendor API keys beyond `RIME_API_KEY` without need.
-- Do not stop Rime Prism agents with `client.stop_agent()`; it targets production, which does not know preview agents.
+- Do not try to save the Rime Prism configuration as a reusable agent; early access providers run as ephemeral sessions only and the SDK rejects it.
 - Do not move token generation into the web app.
 - Do not change `/api/*` ownership without updating README, architecture docs, root `AGENTS.md`, and the relevant `docs/ai/L1/` files.
 

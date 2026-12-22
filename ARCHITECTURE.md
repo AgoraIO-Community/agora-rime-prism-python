@@ -26,7 +26,7 @@ Agora Cloud Services
 
 ```
 Frontend: GET /api/get_config
-  → Generate Token007 config for a user UID, agent UID, and channel
+  → Generate a client RTC + RTM token (Token007) for a user UID, agent UID, and channel
   → Frontend joins RTC and logs into RTM
 ```
 
@@ -34,17 +34,18 @@ Frontend: GET /api/get_config
 
 ```
 Frontend: POST /api/startAgent { channelName, rtcUid, userUid }
-  → Build agent session (RimePrism MLLM, mllm_direct_audio on)
+  → Build the agent (prompt, greeting, RimePrism MLLM)
   → Scope remote_uids to the requesting user
-  → Start session and return agent_id
+  → Start an ephemeral session (agora-feature: avatar-actions, added by the SDK)
+  → Return the session ID as agent_id
 ```
 
 ### 3. Conversation
 
 ```
 User audio → RTC
-  → Rime Prism MLLM (speech-to-speech, server_vad turn detection, preview endpoint)
-  → Agent audio + RTM transcript, state and metrics events
+  → Rime Prism MLLM (speech-to-speech, server_vad turn detection, early access)
+  → Agent audio + RTM transcript and state events
   → UIKit transcript and visualizer in the web app
 ```
 
@@ -52,7 +53,7 @@ User audio → RTC
 
 ```
 Frontend: POST /api/stopAgent { agentId }
-  → Stop session directly, or stop by ID through the Rime Prism preview route
+  → Stop the in-memory session, or stop by session ID (already-stopped sessions succeed)
   → Client cleans up RTC and RTM state
 ```
 
@@ -70,11 +71,11 @@ Frontend calls these as `/api/*`. Next rewrites those calls to `AGENT_BACKEND_UR
 
 ## Agent Configuration
 
-One `mllm` stage, no ASR/LLM/TTS. `server/src/agent.py` builds `RimePrism(api_key, voice, instructions, greeting_message)`; the SDK sends `vendor: rime`, the Prism URL `wss://prism.api.rime.ai/v1/realtime`, `params.voice` (default `aurora`), `turn_detection: {mode: "server_vad"}` and the prompt as the first `messages` entry. The recipe adds `parameters.mllm_direct_audio: true`, which sends caller audio straight to Prism. The SDK routes every `vendor: rime` MLLM session to Agora's preview endpoint with `agora-feature: avatar-actions`.
+One `mllm` stage, no ASR/LLM/TTS. `Agent.configuration()` in `server/src/agent.py` builds `AgoraAgent(client=..., instructions=ADA_PROMPT, greeting=...).with_mllm(RimePrism(api_key=..., voice=...))`; the SDK sends `pipeline.mode: realtime` with `mllm.vendor: rime`, the Prism URL `wss://prism.api.rime.ai/v1/realtime`, `credential: {mode: byok, fields: {api_key}}`, `params.voice` (default `aurora`) and `pipeline.turn_detection: {"type": "server_vad"}`. Each start is an ephemeral session (`POST /v1/projects/{appid}/sessions/ephemeral`); the SDK detects the `vendor: rime` early access provider and adds `agora-feature: avatar-actions`. The v3 API has no direct audio field yet, so this version uses the standard audio path (the `v2` branch keeps `parameters.mllm_direct_audio`).
 
 ## Authentication
 
-Token007 (AccessToken2) — generated from `AGORA_APP_ID` + `AGORA_APP_CERTIFICATE` only. No API_KEY/API_SECRET needed. The SDK handles token generation and API auth internally.
+Token007 (AccessToken2) — generated from `AGORA_APP_ID` + `AGORA_APP_CERTIFICATE` only. No API_KEY/API_SECRET needed. `/get_config` issues the browser an RTC + RTM token with `generate_client_token` (no Conversational AI REST privilege). The SDK signs the agent's token and authenticates its REST calls internally.
 
 ## Detailed Documentation
 

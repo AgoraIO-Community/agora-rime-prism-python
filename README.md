@@ -4,7 +4,9 @@ A voice agent on Rime Prism, a speech-to-speech model from Rime, built with the 
 
 The agent is Ada, an agentic developer advocate from Agora. Prism has no tools, internet access or live data, so Ada declines lookups such as the weather or the news and offers to talk about Agora voice agents.
 
-Rime Prism is a preview model. The SDK sends every session whose `mllm.vendor` is `rime` to Agora's preview endpoint automatically, so there is nothing extra to configure. It needs `agora-agents` 2.21.0 or later (see [SDK version](#sdk-version)).
+This version uses the Agora Agents Python SDK v3 (`agora-agents==3.0.0b1`, see [SDK version](#sdk-version)). Rime Prism is an early access (EAP) provider: each start is an ephemeral session, and the SDK adds the `agora-feature: avatar-actions` header to every session whose `mllm.vendor` is `rime`, so there is nothing extra to configure. Your Agora project must be entitled to the early access feature.
+
+The v3 API has no field for Prism's direct audio mode yet, so this version sends caller audio through Agora's standard audio path. The [`v2`](https://github.com/AgoraIO-Community/agora-rime-prism-python/tree/v2) branch keeps the SDK v2 version, which turns direct audio on (`parameters.mllm_direct_audio`).
 
 ## Pipeline
 
@@ -12,15 +14,15 @@ Rime Prism is a preview model. The SDK sends every session whose `mllm.vendor` i
 | --- | --- | :---: | --- |
 | Speech-to-speech (`mllm`) | Rime Prism (`RimePrism`), voice `aurora` | `RIME_API_KEY` | `server/src/agent.py`, `server/.env` |
 
-The system prompt (`ADA_PROMPT`) and greeting (`DEFAULT_GREETING`) live in `server/src/agent.py`.
+The system prompt (`ADA_PROMPT`) and greeting (`DEFAULT_GREETING`) live in `server/src/agent.py`. They are set on the agent, not on the Prism vendor: `AgoraAgent(client=..., instructions=ADA_PROMPT, greeting=...).with_mllm(RimePrism(...))` in `Agent.configuration()`.
 
 ## Prerequisites
 
 - Python 3.10+, [Bun](https://bun.sh), and Node.js 22+
 - The [Agora CLI](https://github.com/AgoraIO/cli)
-- An Agora project with an App ID and App Certificate ([Agora Console](https://console.agora.io)), with Conversational AI enabled
+- An Agora project with an App ID and App Certificate ([Agora Console](https://console.agora.io)), with Conversational AI enabled and entitled to the Rime Prism early access feature
 - A Rime API key
-- The `agora-agents` SDK 2.21.0 or later, installed from PyPI by `bun run setup` (see [SDK version](#sdk-version))
+- The `agora-agents` SDK `3.0.0b1`, installed from PyPI by `bun run setup` (see [SDK version](#sdk-version))
 
 ## Run with the Agora CLI
 
@@ -73,7 +75,7 @@ The backend reads `server/.env` (loaded in `server/src/server.py`). All of these
 | `AGORA_APP_ID` | yes | | Agora App ID |
 | `AGORA_APP_CERTIFICATE` | yes | | Agora App Certificate. Server only. |
 | `RIME_API_KEY` | yes | | Rime API key. Server only. |
-| `RIME_VOICE` | no | `aurora` | Rime Prism voice, sent as `mllm.params.voice`. |
+| `RIME_VOICE` | no | `aurora` | Rime Prism voice, sent as `pipeline.mllm.params.voice`. |
 | `PORT` | no | `8000` | FastAPI port. |
 | `AGENT_BACKEND_URL` | deploy only | | URL the Next.js app rewrites `/api/*` to. The dev scripts set it for you. |
 
@@ -82,18 +84,16 @@ If `RIME_API_KEY` is missing or blank, the server still starts, logs `configurat
 ## How it works
 
 1. The browser calls `/api/get_config`. FastAPI returns the App ID, one RTC+RTM token for a concrete user UID, a channel name and the agent UID.
-2. The browser calls `/api/startAgent` while it logs in to RTM and subscribes to the channel. FastAPI builds the agent with `RimePrism(api_key=..., voice=..., instructions=ADA_PROMPT, greeting_message=...)` and starts it in the channel. The SDK fills in the Prism URL (`wss://prism.api.rime.ai/v1/realtime`), sends `turn_detection: {mode: "server_vad"}` by default, sends the prompt as the first `mllm.messages` entry, and routes the session to Agora's preview endpoint.
+2. The browser calls `/api/startAgent` while it logs in to RTM and subscribes to the channel. FastAPI builds the agent with `AgoraAgent(client=..., instructions=ADA_PROMPT, greeting=...).with_mllm(RimePrism(api_key=..., voice=...))` and starts it as an ephemeral session (`POST /v1/projects/{appid}/sessions/ephemeral`). The SDK sends `pipeline.mode: realtime` with one `mllm`, fills in the Prism URL (`wss://prism.api.rime.ai/v1/realtime`), sends the Rime key as `credential: {mode: byok, fields: {api_key}}`, sends `pipeline.turn_detection: {"type": "server_vad"}` by default, and adds the `agora-feature: avatar-actions` header. The response's `agent_id` is the session ID.
 3. The conversation view joins the RTC channel and publishes the microphone.
-4. Transcripts, agent state, metrics and errors arrive in the browser over RTM.
-5. On hang-up the browser calls `/api/stopAgent` with the agent ID. If the in-memory session is gone, for example after a restart, the backend stops the agent by ID through the preview route with `create_preview_session_clients(self.client, [PreviewFeatures.RIME_PRISM])`.
+4. Transcripts and agent state arrive in the browser over RTM.
+5. On hang-up the browser calls `/api/stopAgent` with the agent ID. The backend stops the in-memory session, or, if it is gone (for example after a restart), calls `client.stop_agent(agent_id)`. Both send `POST /v1/projects/{appid}/sessions/{id}:stop`, and a session that has already ended counts as stopped.
 
 The pipeline badge shows `TTFB`, the `ttfb` metric the agent reports for the `mllm` module. It is measured inside the agent and is not the end-to-end delay from when you stop speaking to when you hear the reply; it can read just a few milliseconds. The label and tooltip are in [`web/src/lib/metric-labels.ts`](./web/src/lib/metric-labels.ts).
 
-## How direct audio works
+## Direct audio
 
-The agent sets `parameters["mllm_direct_audio"] = True` in `server/src/agent.py`. Agora then sends the caller's audio straight to Prism instead of through its own audio pipeline. In our tests this cut about 250-300 ms from the time between the end of the caller's speech and the agent's first audio.
-
-Direct audio has requirements, all met by this recipe: `turn_detection.mode` must be `server_vad`, audio must be mono, SAL (selective attention locking) must be off, and the call must not use SIP or telephony. The setting is fixed when the agent starts; an update call cannot change it. The SDK never turns it on by itself, so remove that entry from `parameters` if you need to break one of the requirements.
+The v2 version of this recipe set `parameters.mllm_direct_audio`, which sends the caller's audio straight to Prism instead of through Agora's own audio pipeline (in our tests it cut about 250-300 ms from the time between the end of the caller's speech and the agent's first audio). The v3 API has no field for it yet, so this version uses the standard audio path. Use the `v2` branch if you need direct audio.
 
 ## Turn-taking and what to say
 
@@ -111,7 +111,7 @@ The prompt follows Rime's [Prism prompting guide](https://docs.rime.ai/docs/pris
 
 - **Speech rules come first.** Everything Ada says is heard, not read, so the prompt opens with how to speak: plain conversational sentences, no markdown, lists or symbols, and short replies.
 - **Describe behaviour instead of quoting phrases.** Prism tends to repeat phrases that appear in quotes in its instructions, so the prompt says what Ada should do rather than giving her lines to say.
-- **Keep the conversation moving.** Ada does not re-introduce herself or repeat earlier answers, and answers briefly when the caller only reacts. Whenever the caller asks who she is, how she works or how the demo is built, she explains the setup (Rime's Prism speech-to-speech model with direct audio, the Agora Agents SDK server, the Agora channel and RTM transcripts), without volunteering it otherwise. She has no tools or live data, and the prompt says so.
+- **Keep the conversation moving.** Ada does not re-introduce herself or repeat earlier answers, and answers briefly when the caller only reacts. Whenever the caller asks who she is, how she works or how the demo is built, she explains the setup (Rime's Prism speech-to-speech model, the Agora Agents SDK server, the Agora channel and RTM transcripts), without volunteering it otherwise. She has no tools or live data, and the prompt says so.
 
 The prompt is where you change the persona: edit `ADA_PROMPT` and `DEFAULT_GREETING` in [`server/src/agent.py`](./server/src/agent.py). Keep the speech rules at the top, and describe any new behaviour rather than quoting lines for Ada to say.
 
@@ -130,7 +130,7 @@ bun run verify:local:fastapi
 bun run verify:web:proxy
 ```
 
-These run without cloud credentials. To print the exact start request the SDK would send (the `mllm` block, `parameters`, preview URL and `agora-feature` header) without calling Agora:
+These run without cloud credentials. `server/tests/test_agent.py` drives the real SDK through an httpx mock transport and asserts the exact v3 requests. To print the exact start request the SDK would send (the ephemeral URL, the `agora-feature` header and the `agent`, `lifecycle` and `transport` body) without calling Agora:
 
 ```bash
 cd server && venv/bin/python -m pytest -q -k dry_run -s
@@ -140,7 +140,9 @@ For a real session, start the app with valid credentials and confirm Ada greets 
 
 ## SDK version
 
-The recipe requires `agora-agents` 2.21.0 or later, the first release with `RimePrism` and the `PreviewFeatures.RIME_PRISM` route. `server/requirements.txt` and `pyproject.toml` (for uv) both depend on `agora-agents>=2.21.0,<3.0.0` from PyPI, so `bun run setup` (or `pip install -r server/requirements.txt`) installs it.
+The recipe uses SDK v3. `server/requirements.txt` and `pyproject.toml` (for uv) both pin `agora-agents==3.0.0b1` from PyPI; because the pin is exact, `bun run setup` (or `pip install -r server/requirements.txt`) installs this pre-release. `AsyncAgora(app_id=..., app_certificate=...)` uses the default global host, `https://agents.api.agora.io`.
+
+The [`v2`](https://github.com/AgoraIO-Community/agora-rime-prism-python/tree/v2) branch keeps the SDK v2 version (`agora-agents>=2.21.0,<3.0.0`), including direct audio.
 
 ## Deploy
 
@@ -153,7 +155,7 @@ See [ARCHITECTURE.md](./ARCHITECTURE.md), [AGENTS.md](./AGENTS.md), and the [rec
 ## Troubleshooting
 
 - **A second session fails to start (HTTP 429 from the agent start, or the agent never joins).** A Rime API key allows one concurrent session. Stop the other session, or wait about 30 s for it to time out, then retry.
-- **The session is not routed to the preview endpoint.** Preview routing for Rime Prism needs `agora-agents` 2.21.0 or later. Check the [SDK version](#sdk-version) note.
+- **The agent start fails with HTTP 400 or 403.** The Agora project is probably not entitled to the Rime Prism early access feature (`avatar-actions`). Check that `agora-agents` is `3.0.0b1` (see [SDK version](#sdk-version)) so the SDK adds the feature header.
 - **Every `/api/*` call returns `500 Service not configured: RIME_API_KEY is required: ...`.** Add `RIME_API_KEY` to `server/.env` and restart the backend.
 - **Ada answers before you finish.** Server VAD ends the turn at short pauses. Pause less, or keep pauses short, while you speak.
 - **Ada won't tell you the weather, news, prices or today's date.** Expected: Prism has no tools or live data, and the prompt tells it to decline.

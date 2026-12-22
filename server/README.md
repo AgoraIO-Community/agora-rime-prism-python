@@ -48,9 +48,9 @@ agora project env write .env   # or, from the repo root: agora quickstart env wr
 - `AGORA_APP_ID` - Your Agora App ID (Required)
 - `AGORA_APP_CERTIFICATE` - Your Agora App Certificate (Required)
 - `RIME_API_KEY` - Your Rime API key (Required)
-- `RIME_VOICE` - Rime Prism voice, sent as `mllm.params.voice` (Optional, default `aurora`)
+- `RIME_VOICE` - Rime Prism voice, sent as `pipeline.mllm.params.voice` (Optional, default `aurora`)
 - `PORT` - FastAPI port (Optional, default `8000`)
-- Agora Conversational AI should be enabled for this project
+- Agora Conversational AI should be enabled for this project, with access to the Rime Prism early access feature
 
 If you still need to authenticate with the CLI:
 
@@ -73,7 +73,7 @@ agora project use my-first-voice-agent
 agora project env write .env
 ```
 
-**Note**: The service uses Token007 authentication generated from `AGORA_APP_ID` and `AGORA_APP_CERTIFICATE`. The agent is a Rime Prism speech-to-speech (MLLM) session built with `RimePrism`, which sends `vendor: rime` and the Prism URL. Rime Prism is a preview model: the SDK routes every `vendor: rime` MLLM session to Agora's preview endpoint with `agora-feature: avatar-actions`. Stopping an agent not held in memory goes through `create_preview_session_clients(self.client, [PreviewFeatures.RIME_PRISM])` because `client.stop_agent()` only reaches production. The FastAPI sample uses `AsyncAgora` so the request path matches the local Agora guidance for async frameworks.
+**Note**: The service uses Token007 authentication generated from `AGORA_APP_ID` and `AGORA_APP_CERTIFICATE`. The agent is a Rime Prism speech-to-speech (MLLM) session: `Agent.configuration()` builds `AgoraAgent(client=..., instructions=ADA_PROMPT, greeting=...)` and adds `RimePrism`, which sends `vendor: rime` and the Prism URL, with `.with_mllm()`. Each start is an ephemeral session (`POST /v1/projects/{appid}/sessions/ephemeral`); Rime Prism is an early access provider, so the SDK adds `agora-feature: avatar-actions` to every `vendor: rime` start. Stop uses the in-memory session, or `client.stop_agent(agent_id)` for a session this process does not hold; both call `POST /v1/projects/{appid}/sessions/{id}:stop`, and a session that has already ended counts as stopped. The FastAPI sample uses `AsyncAgora` (default host `https://agents.api.agora.io`) so the request path matches the local Agora guidance for async frameworks.
 
 If a required value is missing, the server still starts and logs `configuration error: ...` (for example `configuration error: RIME_API_KEY is required: add your Rime API key to server/.env`). Until `server/.env` is fixed, `/get_config`, `/startAgent` and `/stopAgent` return `500` with `Service not configured: <same message>`.
 
@@ -91,7 +91,7 @@ pip install -r requirements.txt -r requirements-dev.txt
 pip install -r requirements.txt
 ```
 
-`requirements.txt` installs the Agora Agent Server SDK (`agora-agents` 2.21.0 or later) from PyPI (see [SDK](#sdk)).
+`requirements.txt` installs the Agora Agent Server SDK (`agora-agents==3.0.0b1`, pinned exactly, so pip installs the pre-release) from PyPI (see [SDK](#sdk)).
 
 ### 3. Start Service
 
@@ -134,11 +134,11 @@ venv/bin/python -m pytest -q                    # whole suite, no cloud calls
 venv/bin/python -m pytest -q -k dry_run -s      # print the resolved start request
 ```
 
-`tests/test_agent.py` passes an `AsyncAgora` client with an `httpx.MockTransport` into `Agent(client=...)` and asserts the request the SDK would send: the preview base URL, the `agora-feature` header, an `mllm` block with `vendor: rime`, the Prism URL, `params: {voice: "aurora"}`, `turn_detection: {mode: "server_vad"}` and the system prompt, no `asr`/`llm`/`tts` blocks, and `parameters.mllm_direct_audio: true`. `tests/test_server.py` covers the routes with a fake agent, including the `500` responses when `RIME_API_KEY` is missing.
+`tests/test_agent.py` passes an `AsyncAgora` client with an `httpx.MockTransport` into `Agent(client=...)` and asserts the exact v3 requests the SDK would send: `POST /v1/projects/{appid}/sessions/ephemeral` with the `agora-feature: avatar-actions` header; `agent.instructions` and `agent.greeting`; `pipeline.mode: realtime` with an `mllm` block (`vendor: rime`, the Prism URL, `credential: {mode: byok, fields: {api_key}}`, `params: {voice: "aurora"}`) and no `stt`/`llm`/`tts` stages; `pipeline.turn_detection: {"type": "server_vad"}`; `lifecycle` and `transport`; no v2 fields (including `mllm_direct_audio`); no angle brackets in the prompt; stop by handle and by session ID; and the already-stopped and failure cases. Verified on Python 3.10 and 3.13. `tests/test_server.py` covers the routes with a fake agent, including the `500` responses when `RIME_API_KEY` is missing.
 
 ## Turn detection and direct audio
 
-The SDK sends `turn_detection: {mode: "server_vad"}` by default: Prism ends the caller's turn at short pauses. The agent also sets `parameters["mllm_direct_audio"] = True`, which sends caller audio straight to Prism instead of through Agora's audio pipeline. Direct audio needs `server_vad`, mono audio, SAL off and no SIP/telephony, and it is fixed when the agent starts.
+The SDK sends `pipeline.turn_detection: {"type": "server_vad"}` by default: Prism ends the caller's turn at short pauses. The v2 version also set `parameters.mllm_direct_audio`, which sends caller audio straight to Prism. The v3 API has no field for it yet, so this version uses the standard audio path; the `v2` branch keeps direct audio.
 
 ## API Endpoints
 
@@ -146,7 +146,9 @@ The SDK sends `turn_detection: {mode: "server_vad"}` by default: Prism ends the 
 - `POST /startAgent` - Start an agent
 - `POST /stopAgent` - Stop an agent
 
-`/get_config` issues one-hour RTC plus RTM tokens. The web client renews both before expiry, matching the reference Next.js session model.
+`/get_config` issues one-hour RTC plus RTM client tokens with `generate_client_token` (no Conversational AI REST privilege). It returns 400 for a channel name over 64 bytes or a `uid` above 2147483647. The web client renews both tokens before expiry, matching the reference Next.js session model.
+
+`/startAgent` takes `{ channelName, rtcUid, userUid }` and returns `data.agent_id`, the v3 session ID. Unknown fields such as `parameters` are ignored. `/stopAgent` succeeds for a session that has already ended; other stop failures return 500.
 
 The repo-level `bun run verify:local:fastapi` check exercises this FastAPI app through the Next proxy path, but it swaps in a fake agent implementation so route wiring can be verified without depending on a live agent start.
 
@@ -161,6 +163,6 @@ This project uses `agora-agents` (import `agora_agent`):
 - Package: `agora_agent`
 - Agent builder: `agora_agent.agentkit.Agent` with fluent `.with_mllm()` API
 - Vendor: `RimePrism` from `agora_agent.agentkit.vendors` (Rime Prism)
-- Preview stop route: `create_preview_session_clients` and `PreviewFeatures.RIME_PRISM` from `agora_agent.agentkit.preview`
-- Token: `agora_agent.agentkit.token.generate_convo_ai_token`
-- Version: 2.21.0 or later. `requirements.txt` and `pyproject.toml` (for uv) both depend on `agora-agents>=2.21.0,<3.0.0`.
+- Client: `AsyncAgora(app_id=..., app_certificate=...)`; stop by ID with `client.stop_agent(agent_id)`
+- Token: `agora_agent.generate_client_token` for the browser's RTC + RTM token
+- Version: `3.0.0b1`. `requirements.txt` and `pyproject.toml` (for uv) both pin `agora-agents==3.0.0b1`. The `v2` branch keeps the SDK v2 version (`agora-agents>=2.21.0,<3.0.0`).

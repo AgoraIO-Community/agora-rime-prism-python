@@ -11,7 +11,7 @@
 | Web → rewrite stub       | `web/scripts/verify-local-proxy.ts`          | `bun run verify:web:proxy`| Imports `next.config.ts`, resolves rewrites, fetches an in-process stub directly |
 | Web → FastAPI + FakeAgent| `web/scripts/verify-local-fastapi.ts`        | `bun run verify:local:fastapi` | Spawns FastAPI with `FakeAgent` patched in              |
 
-Alongside these, `bun run test` runs the unit suites: `test:backend` (pytest in `server/tests/`, including the resolved start request against a mocked SDK transport; `pytest -q -k dry_run -s` prints it) and `test:web` (`bun test` in `web/`, including `metric-labels.test.ts`). `bun run typecheck:web` runs `tsc` and Biome. CI (`.github/workflows/ci.yml`) runs pytest plus web test, lint and typecheck.
+Alongside these, `bun run test` runs the unit suites: `test:backend` (pytest in `server/tests/`, including the exact v3 start and stop requests against a mocked SDK transport; `pytest -q -k dry_run -s` prints it) and `test:web` (`bun test` in `web/`, including `metric-labels.test.ts`). `bun run typecheck:web` runs `tsc` and Biome. CI (`.github/workflows/ci.yml`) runs pytest plus web test, lint and typecheck.
 
 `bun run verify` is the production-bound chain (`verify:web`: `doctor` → `test:web` → `verify:web:api` → `verify:web:build`). `bun run verify:local` is the dev-bound chain (`doctor:local` → `verify:backend` → `verify:local:fastapi` → `verify:web:proxy` → `verify:web:build`).
 
