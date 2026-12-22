@@ -7,7 +7,7 @@
 - **Python** ≥ 3.10 (README + `server/README.md`).
 - **bun** as the JS toolchain (root `package.json` scripts and root `bun.lock`).
 - **pip** + `venv` for Python dependencies. `pyproject.toml` mirrors `server/requirements.txt` for uv users.
-- Agora project with App ID + App Certificate.
+- Agora project with App ID + App Certificate, entitled to the Rime Prism early access feature.
 - A Rime API key.
 
 ## Install
@@ -73,11 +73,11 @@ fastapi>=0.100.0
 uvicorn>=0.20.0
 requests>=2.31.0
 python-dotenv>=1.0.0
-agora-agents>=2.21.0,<3.0.0
+agora-agents==3.0.0b1
 socksio>=1.0.0
 ```
 
-The SDK requires version 2.21.0 or later (`RimePrism` and the `PreviewFeatures.RIME_PRISM` route). `requirements.txt` and `pyproject.toml` (for uv) both install it from PyPI as `agora-agents>=2.21.0,<3.0.0`.
+The SDK is v3, pinned exactly: `requirements.txt` and `pyproject.toml` (for uv) both install `agora-agents==3.0.0b1` from PyPI, and the exact pin lets pip install this pre-release. The `v2` branch keeps the SDK v2 version (`agora-agents>=2.21.0,<3.0.0`).
 
 `server/requirements-dev.txt` adds `pytest` and `httpx` for the test suite.
 
@@ -120,7 +120,7 @@ bun run clean                  # remove backend venv, node_modules, .next, web/d
 ## Common Setup Failures
 
 - `bun run doctor:local` fails on **"python3 not found"** → install Python ≥ 3.10.
-- `pip install -r requirements.txt` cannot find `agora-agents>=2.21.0` → the package index in use does not have 2.21.0 yet. Install from PyPI (`PIP_INDEX_URL=https://pypi.org/simple`), as `bun run setup:backend` does.
+- `pip install -r requirements.txt` cannot find `agora-agents==3.0.0b1` → the package index in use does not have it. Install from PyPI (`PIP_INDEX_URL=https://pypi.org/simple`), as `bun run setup:backend` does.
 - Doctor reports `RIME_API_KEY` missing or still the example value → add your Rime API key to `server/.env`.
 - Doctor fails on missing or placeholder credentials in `server/.env` → run `cp server/.env.example server/.env` (if missing), then `agora project env write server/.env` or `agora quickstart env write .`.
 - `cd web && bun run doctor` rejects empty/invalid `AGENT_BACKEND_URL` → ensure the URL is `http://` or `https://`.

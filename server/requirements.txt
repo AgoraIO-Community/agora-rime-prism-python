@@ -2,7 +2,7 @@ fastapi>=0.100.0
 uvicorn>=0.20.0
 requests>=2.31.0
 python-dotenv>=1.0.0
-# Agora Agent Server SDK. Rime Prism needs 2.21.0 or later.
-agora-agents>=2.21.0,<3.0.0
+# Agora Agent Server SDK v3. Rime Prism runs as an early access ephemeral session.
+agora-agents==3.0.0b1
 # Enables httpx to route through a SOCKS proxy (e.g. all_proxy=socks5://...)
 socksio>=1.0.0

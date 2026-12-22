@@ -8,13 +8,13 @@
 
 | Path           | Method | Request                                                                              | Success (200)                                                                                | Errors                                                          |
 | -------------- | ------ | ------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------- | --------------------------------------------------------------- |
-| `/get_config`  | GET    | Query: optional `channel`, optional `uid`                                            | `{ "code": 0, "msg": "success", "data": { app_id, token, uid, channel_name, agent_uid } }`   | `500` `Service not configured: <message>` if `agent is None`; exceptions via `_to_http_error` |
-| `/startAgent`  | POST   | JSON `StartAgentRequest`: `channelName`, `rtcUid`, `userUid`, optional `parameters`  | `{ "code": 0, "msg": "success", "data": { agent_id, channel_name, status } }`                | `400` validation (`ValueError`); `500` runtime / generic        |
-| `/stopAgent`   | POST   | JSON `StopAgentRequest`: `agentId`                                                   | `{ "code": 0, "msg": "success" }`                                                            | Same shape                                                       |
+| `/get_config`  | GET    | Query: optional `channel`, optional `uid`                                            | `{ "code": 0, "msg": "success", "data": { app_id, token, uid, channel_name, agent_uid } }`   | `400` if `channel` > 64 bytes or `uid` > 2147483647; `500` `Service not configured: <message>` if `agent is None`; exceptions via `_to_http_error` |
+| `/startAgent`  | POST   | JSON `StartAgentRequest`: `channelName`, `rtcUid`, `userUid`                         | `{ "code": 0, "msg": "success", "data": { agent_id, channel_name, status } }`                | `400` validation (`ValueError`, including channel > 64 bytes or UID > 2147483647); `500` runtime / generic |
+| `/stopAgent`   | POST   | JSON `StopAgentRequest`: `agentId`                                                   | `{ "code": 0, "msg": "success" }`                                                            | Same shape; an already-stopped session succeeds, other stop failures return `500` |
 
 CORS middleware: `allow_origins=["*"]`, `allow_credentials=True`.
 
-`StartAgentRequest.parameters` is optional — the handler only reads `output_audio_codec` from it today.
+`StartAgentRequest` has no `parameters` field. Unknown fields (such as `parameters.output_audio_codec` from an older client) are ignored; v3 has no such setting. `data.agent_id` is the v3 session ID.
 
 `get_config` treats missing, zero, and negative UIDs as "generate a random user UID" and returns the generated value. This keeps the single RTC+RTM token usable for RTM, where `0` is not a valid login subject.
 
@@ -51,7 +51,7 @@ CORS middleware: `allow_origins=["*"]`, `allow_credentials=True`.
   "msg": "success",
   "data": {
     "app_id": "string",
-    "token": "string",          // built by generate_convo_ai_token, token_expire=3600
+    "token": "string",          // built by generate_client_token, token_expire=3600
     "uid": "string",            // serialized number
     "channel_name": "string",
     "agent_uid": "string"
@@ -59,51 +59,54 @@ CORS middleware: `allow_origins=["*"]`, `allow_credentials=True`.
 }
 ```
 
-The same token grants RTC and RTM privileges.
+The same token grants RTC and RTM privileges. It carries no Conversational AI REST privilege.
 
 ## Managed Agent Payload
 
-`server/src/agent.py` does not POST a hand-written JSON payload to Agora — it uses the SDK builder chain:
+`server/src/agent.py` does not POST a hand-written JSON payload to Agora — it uses the SDK builder chain in `Agent.configuration()`:
 
 ```python
-agora_agent = AgoraAgent(
+mllm = RimePrism(api_key=self.rime_api_key, voice=self.rime_voice)
+return AgoraAgent(
     client=self.client,
-    advanced_features={"enable_rtm": True},
-    parameters={"data_channel": "rtm", "enable_error_message": True,
-                "enable_metrics": True, "mllm_direct_audio": True},
-).with_mllm(RimePrism(
-    api_key=self.rime_api_key,
-    voice=self.rime_voice,
     instructions=ADA_PROMPT,
-    greeting_message=self.greeting,
-))
+    greeting=self.greeting,
+).with_mllm(mllm)
+```
 
-session = agora_agent.create_async_session(
+`Agent.start` then runs it as an ephemeral session:
+
+```python
+session = self.configuration().create_async_session(
     channel=channel_name,
     agent_uid=str(agent_uid),
     remote_uids=[str(user_uid)],
-    enable_string_uid=False,
     idle_timeout=30,
-    expires_in=3600,
+    max_duration=3600,  # hard stop after one hour (seconds)
+    audio_scenario="chorus",  # web client → ultra-low-latency chorus profile
 )
 agent_id = await session.start()
 ```
 
-The resolved `properties.mllm` the SDK sends (see `server/tests/test_agent.py`, or print it with `pytest -q -k dry_run -s`):
+The SDK turns this into the v3 requests the tests assert:
+
+| Call | Request |
+| ---- | ------- |
+| Start | `POST https://agents.api.agora.io/v1/projects/{appid}/sessions/ephemeral` with `agora-feature: avatar-actions` (added by the SDK) |
+| Stop | `POST https://agents.api.agora.io/v1/projects/{appid}/sessions/{id}:stop`, no feature header; 404 `TaskNotFound` / 409 `TaskNotRunning` count as stopped |
+
+The resolved `agent.pipeline.mllm` the SDK sends (see `server/tests/test_agent.py`, or print the whole body with `pytest -q -k dry_run -s`):
 
 ```json
 {
   "vendor": "rime",
   "url": "wss://prism.api.rime.ai/v1/realtime",
-  "api_key": "<RIME_API_KEY>",
-  "params": { "voice": "aurora" },
-  "turn_detection": { "mode": "server_vad" },
-  "messages": [{ "role": "system", "content": "<ADA_PROMPT>" }],
-  "greeting_message": "Hi there! I'm Ada from Agora. What would you like to know about building voice agents?"
+  "credential": { "mode": "byok", "fields": { "api_key": "<RIME_API_KEY>" } },
+  "params": { "voice": "aurora" }
 }
 ```
 
-There are no `asr`, `llm` or `tts` blocks. `advanced_features` has `enable_rtm` and `enable_mllm`. The request goes to Agora's preview base URL with `agora-feature: avatar-actions`.
+The rest of the body: `agent.instructions` (`ADA_PROMPT`), `agent.greeting` (`{"mode": "text", "text": DEFAULT_GREETING}`), `agent.pipeline.mode: "realtime"`, `agent.pipeline.turn_detection: {"type": "server_vad"}`, `lifecycle: {idle_timeout_ms: 30000, max_duration_ms: 3600000}`, and `transport` (`type: rtc`, `channel`, `uid`, `subscribe_uids`, `audio_scenario: chorus`, token). There are no `stt`, `llm` or `tts` stages, and no v2 fields (`properties`, `advanced_features`, `enable_rtm`, `data_channel`, `enable_metrics`, `enable_error_message`, `enable_string_uid`, `expires_in`, `mllm_direct_audio`, `greeting_message`, `output_audio_codec`).
 
 ## RTM Event Shapes (Client-Side)
 

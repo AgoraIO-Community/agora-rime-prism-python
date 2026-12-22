@@ -18,7 +18,7 @@ There is **no ESLint config file** in `web/` — Biome is the only TS/JS linter.
 
 ## Python Patterns
 
-- `Agent` is a class with `async def start(...)` and `async def stop(...)`. Routes call `await agent.start(...)` directly.
+- `Agent` is a class with `configuration()` (builds the SDK agent), `async def start(...)` and `async def stop(...)`. Routes call `await agent.start(...)` directly.
 - The FastAPI `agent` instance is created once at module scope (`agent = Agent()`). `Agent.__init__` reads env via `os.environ`. Recreating `Agent` per request would be wasteful and is intentionally avoided.
 - `Agent` is **not stateless**: it holds `self._sessions: Dict[str, Any]` keyed by `agent_id` for the lifetime of the worker. Per-request data still lives in pydantic models and locals; only cross-call session bookkeeping belongs on `self`.
 - `Agent(client=None)` accepts an injected `AsyncAgora` client; tests use this to mock the HTTP transport. Production code passes nothing.
@@ -31,10 +31,10 @@ There is **no ESLint config file** in `web/` — Biome is the only TS/JS linter.
 
 | Model                    | Lives in           | Fields                                        |
 | ------------------------ | ------------------ | --------------------------------------------- |
-| `StartAgentRequest`      | `server/src/server.py` | `channelName`, `rtcUid`, `userUid`, optional `parameters` |
+| `StartAgentRequest`      | `server/src/server.py` | `channelName`, `rtcUid`, `userUid`            |
 | `StopAgentRequest`       | `server/src/server.py` | `agentId`                                    |
 
-`StartAgentRequest.parameters` is optional — `server.py` only reads `output_audio_codec` from it.
+Unknown fields on `StartAgentRequest` (for example a `parameters` object from an older client) are ignored; v3 has no output codec setting to forward.
 
 ## JSON Contract Style
 
@@ -61,7 +61,7 @@ There is **no ESLint config file** in `web/` — Biome is the only TS/JS linter.
 
 ## Testing
 
-- Python: `bun run test:backend` (or `cd server && venv/bin/python -m pytest -q`) runs the backend tests (install `requirements-dev.txt` first). `pytest -q -k dry_run -s` prints the resolved start request. `bun run verify:backend` runs `py_compile` so syntax regressions surface; it does not execute imports or catch runtime SDK/env failures.
+- Python: `bun run test:backend` (or `cd server && venv/bin/python -m pytest -q`) runs the backend tests (install `requirements-dev.txt` first). `test_agent.py` drives the real SDK through an httpx `MockTransport` and asserts the exact v3 requests; `pytest -q -k dry_run -s` prints the resolved start request. `bun run verify:backend` runs `py_compile` so syntax regressions surface; it does not execute imports or catch runtime SDK/env failures.
 - TS: `bun run test:web` runs `bun test` unit tests (`conversation.test.ts`, `metric-labels.test.ts`, `api.test.ts`); no Vitest harness. `bun run typecheck:web` runs `tsc` and Biome. The verification suite has **four layers** (see `docs/ai/L1/L2/verification_scripts.md`): Python compile, contract harness (`verify-api-contracts.ts`), rewrite stub (`verify-local-proxy.ts`), and FakeAgent FastAPI smoke (`verify-local-fastapi.ts`). The `verify:web:build` step rounds them out.
 - Add Python tests under `server/tests/`.
 
@@ -74,7 +74,7 @@ There is **no ESLint config file** in `web/` — Biome is the only TS/JS linter.
 
 ## Module Discipline
 
-- `server/src/agent.py` holds the agent and vendor config. `server/src/server.py` imports only `generate_convo_ai_token` from the SDK.
+- `server/src/agent.py` holds the agent and vendor config. `server/src/server.py` imports only `generate_client_token` from the SDK.
 - Metric labels go through `describeMetric` in `web/src/lib/metric-labels.ts`; call `ttfb` `TTFB`, never latency.
 - `web/src/services/api.ts` is the only place that hard-codes `/api/...` paths (apart from `next.config.ts`).
 - `web/scripts/` must remain independent of `web/src/` — they run as standalone Node/bun scripts.

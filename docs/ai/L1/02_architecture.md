@@ -16,21 +16,21 @@
          │      │ RTM data                                                   │ HTTPS
          │ RTC  │                                                            ▼
          ▼      ▼                                                Agora Conversational AI
-   Agora media + RTM cloud                                       (Rime Prism MLLM, preview endpoint)
+   Agora media + RTM cloud                                       (Rime Prism MLLM, early access)
 ```
 
 ## Voice Session Lifecycle
 
 1. `LandingPage` calls `getConfig()` → `GET /api/get_config` → FastAPI returns `data: { app_id, token, uid, channel_name, agent_uid }`.
 2. In parallel:
-   - `startAgent(channel_name, Number(agent_uid), Number(uid))` → `POST /api/startAgent` → FastAPI starts the managed agent.
+   - `startAgent(channel_name, Number(agent_uid), Number(uid))` → `POST /api/startAgent` → FastAPI starts an ephemeral session and returns its session ID as `agent_id`.
    - `new AgoraRTM.RTM(appId, uid).login({ token })` → `subscribe(channel_name)`.
 3. `ConversationComponent` mounts inside a dynamic `AgoraRTCProvider` (RTC client in `useRef` for StrictMode safety) and:
    - `useJoin` joins RTC.
    - `useLocalMicrophoneTrack` + `usePublish` start mic publishing.
    - `AgoraVoiceAI.init({ rtcEngine, rtmEngine: rtmClient })` wires transcripts, state, metrics.
    - `subscribeMessage(channel_name)` opens the toolkit's RTM channel.
-4. End: `stopAgent(agentId)` → `POST /api/stopAgent` → FastAPI stops the agent. `rtmClient.logout()` follows.
+4. End: `stopAgent(agentId)` → `POST /api/stopAgent` → FastAPI stops the session (`POST /v1/projects/{appid}/sessions/{id}:stop`). `rtmClient.logout()` follows.
 5. Renewal: on RTC `token-privilege-will-expire`, the client fetches `getConfig()` twice (once for RTC uid, once for the stored `agoraData.uid`) and renews RTC + RTM separately.
 
 ## How `/api/*` Reaches FastAPI
@@ -64,13 +64,14 @@ If `AGENT_BACKEND_URL` is unset/empty, **no rewrites register** — the client c
 - Errors funnel through `_to_http_error` → `HTTPException` (`ValueError → 400`, `RuntimeError → 500`, else `500`).
 - `uvicorn.run(app, host="0.0.0.0", port=PORT)` under `if __name__ == "__main__":`.
 
-- `get_config` treats missing, zero, and negative UIDs as "generate a usable UID" before minting an RTC+RTM token.
+- `get_config` treats missing, zero, and negative UIDs as "generate a usable UID" before minting an RTC+RTM client token with `generate_client_token`, and returns 400 for a channel over 64 bytes or a UID above 2147483647.
 
 `server/src/agent.py`:
 
-- `Agent(client=None)` reads env, builds an `AsyncAgora(area=Area.US, ...)` client unless one is injected (tests inject a client with a mocked transport), and keeps sessions by `agent_id`.
-- `Agent.start(channel_name, agent_uid, user_uid, output_audio_codec=None)` builds `AgoraAgent` with a `RimePrism` MLLM and creates an async session.
-- `Agent.stop(agent_id)` stops the in-memory session, or stops by ID through the Rime Prism preview route.
+- `Agent(client=None)` reads env, builds an `AsyncAgora(app_id=..., app_certificate=...)` client (default host `https://agents.api.agora.io`) unless one is injected (tests inject a client with a mocked transport), and keeps sessions by `agent_id` (the v3 session ID).
+- `Agent.configuration()` builds `AgoraAgent(client=..., instructions=ADA_PROMPT, greeting=...)` with `.with_mllm(RimePrism(...))`.
+- `Agent.start(channel_name, agent_uid, user_uid)` validates the same limits, then creates an async session from `configuration()` and starts it as an ephemeral session.
+- `Agent.stop(agent_id)` stops the in-memory session, or calls `client.stop_agent(agent_id)` when this process did not start it.
 
 ## Agent Defaults (server/src/agent.py)
 
@@ -81,14 +82,14 @@ Speech-to-speech MLLM, no STT/LLM/TTS cascade:
 | Vendor | `RimePrism` (sends `vendor: rime`) |
 | URL | `wss://prism.api.rime.ai/v1/realtime` (SDK default) |
 | Voice | `RIME_VOICE` (default `aurora`), sent as `params.voice` |
-| Auth | `RIME_API_KEY` |
-| Prompt | `ADA_PROMPT` via `instructions`, sent as the first `messages` entry |
-| Greeting | `DEFAULT_GREETING` via `greeting_message` |
-| Turn detection | `{mode: "server_vad"}` (SDK default) |
+| Auth | `RIME_API_KEY`, sent as `credential: {mode: byok, fields: {api_key}}` |
+| Prompt | `ADA_PROMPT` on the agent, sent as `agent.instructions` |
+| Greeting | `DEFAULT_GREETING` on the agent, sent as `agent.greeting` |
+| Turn detection | `pipeline.turn_detection: {"type": "server_vad"}` (SDK default) |
 
-The SDK routes every `vendor: rime` MLLM session to Agora's preview endpoint with `agora-feature: avatar-actions`. `Agent.stop` falls back to `create_preview_session_clients(self.client, [PreviewFeatures.RIME_PRISM])` for unknown agent IDs.
+The SDK (`agora-agents==3.0.0b1`) sends `pipeline.mode: realtime` with one `mllm`, starts each session as an ephemeral session (`POST /v1/projects/{appid}/sessions/ephemeral`), and, because `vendor: rime` is an early access provider, adds the `agora-feature: avatar-actions` header. Stop needs no feature header.
 
-Agent parameters: `data_channel="rtm"`, `enable_error_message=True`, `enable_metrics=True`, `mllm_direct_audio=True` (caller audio goes straight to Prism; needs `server_vad`, mono, SAL off, no SIP; fixed at start). Optional `output_audio_codec` from the request. Advanced features: `{"enable_rtm": True}`. Session options: `enable_string_uid=False`, `idle_timeout=30`, `expires_in=3600`.
+Session options: `idle_timeout=30` (`lifecycle.idle_timeout_ms`), `max_duration=3600` seconds (`lifecycle.max_duration_ms`), `audio_scenario="chorus"` (`transport.audio_scenario`). The v2 fields `advanced_features.enable_rtm`, `parameters.data_channel` / `enable_metrics` / `enable_error_message` / `mllm_direct_audio`, `enable_string_uid` and `expires_in` are gone. The v3 API has no direct audio field yet, so caller audio takes the standard path; the `v2` branch keeps direct audio.
 
 ## Why This Shape
 
